@@ -1,0 +1,2340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Continuous Network Speed &amp; Google Ping Monitor</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📶</text></svg>">
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & RESET
+       ========================================================================== */
+    :root {
+      --bg-base: #0b0f19;
+      --bg-panel: #111827;
+      --bg-panel-alt: #161f33;
+      --bg-input: #0c1220;
+      --border-subtle: #1f2b42;
+      --border-bright: #334566;
+
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --cyan: #06b6d4;
+      --cyan-glow: rgba(6, 182, 212, 0.35);
+      --emerald: #10b981;
+      --emerald-glow: rgba(16, 185, 129, 0.32);
+      --violet: #8b5cf6;
+      --violet-glow: rgba(139, 92, 246, 0.35);
+      --amber: #f59e0b;
+      --amber-glow: rgba(245, 158, 11, 0.32);
+      --rose: #f43f5e;
+      --rose-glow: rgba(244, 63, 94, 0.38);
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.45;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+      font-family: var(--font-mono);
+    }
+
+    /* ==========================================================================
+       APP SHELL & TOP HEADER
+       ========================================================================== */
+    .app-shell {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 14px 18px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      background: linear-gradient(180deg, rgba(22, 31, 51, 0.92), rgba(17, 24, 39, 0.96));
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.22), rgba(16, 185, 129, 0.22));
+      border: 1px solid rgba(6, 182, 212, 0.48);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--cyan);
+      box-shadow: 0 0 18px var(--cyan-glow);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 1.06rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+    }
+
+    .topbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.74rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: var(--text-secondary);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .status-pill[data-state="live"] {
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.55);
+    }
+    .status-pill[data-state="live"] .status-dot {
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald-glow);
+    }
+    .status-pill[data-state="offline"] {
+      color: #fda4af;
+      border-color: rgba(244, 63, 94, 0.6);
+    }
+    .status-pill[data-state="offline"] .status-dot {
+      background: var(--rose);
+      box-shadow: 0 0 10px var(--rose-glow);
+    }
+    .status-pill[data-state="paused"] {
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.6);
+    }
+    .status-pill[data-state="paused"] .status-dot {
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber-glow);
+    }
+
+    /* Meta telemetry strip under header */
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 14px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+    }
+
+    .meta-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .meta-item strong {
+      color: var(--text-primary);
+      margin-left: 4px;
+    }
+
+    /* ==========================================================================
+       BUTTONS, INPUTS & PILLS
+       ========================================================================== */
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-bright);
+      background: var(--bg-panel-alt);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      user-select: none;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #1f2c46;
+      border-color: var(--cyan);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.25), rgba(16, 185, 129, 0.22));
+      border-color: var(--cyan);
+      color: #e0f2fe;
+      box-shadow: 0 0 12px rgba(6, 182, 212, 0.2);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: 0 0 18px var(--cyan-glow);
+    }
+
+    .btn-danger {
+      background: linear-gradient(135deg, #e11d48, #be123c);
+      border-color: rgba(244, 63, 94, 0.8);
+      color: #fff;
+      box-shadow: 0 0 12px var(--rose-glow);
+    }
+
+    .btn-amber {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.65);
+      color: #fde68a;
+    }
+
+    .btn-sm {
+      padding: 5px 9px;
+      font-size: 0.72rem;
+    }
+
+    .select-input {
+      appearance: none;
+      background: var(--bg-input);
+      border: 1px solid var(--border-bright);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      padding: 5px 9px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      outline: none;
+    }
+
+    .select-input:focus {
+      border-color: var(--cyan);
+    }
+
+    .pill-group {
+      display: inline-flex;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .pill-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .pill-btn:hover { color: var(--text-primary); }
+    .pill-btn.active {
+      background: rgba(6, 182, 212, 0.18);
+      border-color: rgba(6, 182, 212, 0.6);
+      color: #67e8f9;
+    }
+
+    /* ==========================================================================
+       SANDBOX BANNER
+       ========================================================================== */
+    .sandbox-banner {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: var(--radius-md);
+      font-size: 0.78rem;
+      color: #fde68a;
+    }
+
+    .sandbox-banner.visible { display: flex; }
+
+    /* ==========================================================================
+       CARDS & GRIDS
+       ========================================================================== */
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 9px;
+    }
+
+    .card-title {
+      font-size: 0.86rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .accent-bar {
+      width: 4px;
+      height: 15px;
+      border-radius: 2px;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan-glow);
+    }
+    .accent-emerald { background: var(--emerald); box-shadow: 0 0 8px var(--emerald-glow); }
+    .accent-violet { background: var(--violet); box-shadow: 0 0 8px var(--violet-glow); }
+    .accent-amber { background: var(--amber); box-shadow: 0 0 8px var(--amber-glow); }
+    .accent-rose { background: var(--rose); box-shadow: 0 0 8px var(--rose-glow); }
+
+    .ctrl-bar-inline {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 11px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+    }
+
+    .ctrl-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ctrl-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    /* ==========================================================================
+       GOOGLE PING SECTION
+       ========================================================================== */
+    .ping-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (max-width: 1120px) {
+      .ping-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 580px) {
+      .ping-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .mini-kpi {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .mini-kpi-lbl {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .mini-kpi-val {
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .mini-kpi-sub {
+      font-size: 0.68rem;
+      color: var(--text-secondary);
+    }
+
+    .health-badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      text-transform: uppercase;
+      background: rgba(100, 116, 139, 0.2);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+    }
+    .health-badge.excellent { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.55); }
+    .health-badge.good { background: rgba(6, 182, 212, 0.16); color: #67e8f9; border-color: rgba(6, 182, 212, 0.55); }
+    .health-badge.fair { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.55); }
+    .health-badge.poor, .health-badge.timeout { background: rgba(244, 63, 94, 0.18); color: #fda4af; border-color: rgba(244, 63, 94, 0.6); }
+
+    .ping-chart-box {
+      position: relative;
+      width: 100%;
+      height: 210px;
+      background: #070b13;
+      border: 1px solid var(--border-bright);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    /* ==========================================================================
+       SPEED MONITOR SECTION (GAUGE + HISTORY CHART)
+       ========================================================================== */
+    .speed-viz-grid {
+      display: grid;
+      grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 960px) {
+      .speed-viz-grid { grid-template-columns: 1fr; }
+    }
+
+    .gauge-box {
+      position: relative;
+      width: 100%;
+      height: 255px;
+      background: radial-gradient(circle at 50% 55%, #152036 0%, #090d16 82%);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .speed-chart-box {
+      position: relative;
+      width: 100%;
+      height: 255px;
+      background: #070b13;
+      border: 1px solid var(--border-bright);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .speed-kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (max-width: 820px) {
+      .speed-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    /* ==========================================================================
+       READINESS & EVENT LOG
+       ========================================================================== */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: minmax(280px, 420px) minmax(0, 1fr);
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 980px) {
+      .bottom-grid { grid-template-columns: 1fr; }
+    }
+
+    .readiness-list {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+
+    .readiness-tile {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .readiness-name {
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .readiness-pill {
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      text-transform: uppercase;
+      background: rgba(100, 116, 139, 0.2);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+    }
+    .readiness-pill.optimal { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.5); }
+    .readiness-pill.fair { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.5); }
+    .readiness-pill.poor { background: rgba(244, 63, 94, 0.18); color: #fda4af; border-color: rgba(244, 63, 94, 0.55); }
+
+    .log-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      height: 192px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+    }
+
+    .log-row {
+      display: flex;
+      gap: 10px;
+      border-bottom: 1px solid rgba(31, 43, 66, 0.45);
+      padding-bottom: 4px;
+    }
+    .log-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .log-ts { color: var(--text-muted); flex-shrink: 0; }
+    .log-msg.info { color: var(--cyan); }
+    .log-msg.ok { color: var(--emerald); }
+    .log-msg.warn { color: var(--amber); }
+    .log-msg.err { color: var(--rose); }
+      .topbar .brand { margin-right: auto; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ====================================================================
+         TOP HEADER BAR
+         ==================================================================== -->
+    <header class="topbar">
+      <a href="index.html" style="flex:none;padding:6px 12px;border:1px solid rgba(148,163,184,.35);border-radius:8px;color:#e2e8f0;text-decoration:none;font:600 13px system-ui,sans-serif">← All Tools</a>
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+            <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+            <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+            <line x1="12" y1="20" x2="12.01" y2="20"></line>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Continuous Network Speed &amp; Google Ping Monitor</div>
+          <div class="brand-sub">Independent Non-Stop Google Latency Engine • Streaming Speedometer • 60fps HiDPI Telemetry</div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div id="netStatusPill" class="status-pill" data-state="live">
+          <span class="status-dot"></span>
+          <span id="netStatusText">ONLINE</span>
+        </div>
+
+        <button id="btnMasterToggle" class="btn btn-danger" type="button" title="Start or Pause both engines (Space)">
+          ⏸ Pause All
+        </button>
+
+        <button id="btnDemoToggle" class="btn" type="button" title="Toggle Demo Simulation Mode">
+          Demo: OFF
+        </button>
+
+        <button id="btnResetAll" class="btn" type="button">↺ Reset</button>
+        <button id="btnExportCsv" class="btn btn-sm" type="button">⬇ CSV</button>
+        <button id="btnCopyReport" class="btn btn-sm btn-primary" type="button">📋 Copy Report</button>
+      </div>
+    </header>
+
+    <!-- ====================================================================
+         SESSION & CONNECTION META STRIP
+         ==================================================================== -->
+    <div class="meta-strip tabular">
+      <div class="meta-group">
+        <span class="meta-item">Connection: <strong id="metaConnType">--</strong></span>
+        <span class="meta-item">API Downlink: <strong id="metaDownlink">--</strong></span>
+        <span class="meta-item">API RTT: <strong id="metaRtt">--</strong></span>
+        <span class="meta-item">Speed Server: <strong id="metaServer" style="color: var(--cyan);">Cloudflare Edge</strong></span>
+      </div>
+      <div class="meta-group">
+        <span class="meta-item">Session Data: <strong id="metaDataUsed" style="color: var(--cyan);">0.00 MB</strong></span>
+        <span class="meta-item">Uptime: <strong id="metaUptime">00:00:00</strong></span>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         SANDBOX / CORS FALLBACK BANNER
+         ==================================================================== -->
+    <div id="sandboxBanner" class="sandbox-banner" role="alert">
+      <div>
+        <strong>⚠ External Network Probes Blocked:</strong>
+        Repeated live fetches failed (possible sandboxed iframe or CORS restriction). Switch to Demo Simulation Mode to test all 60fps charts, speedometer physics, and alerts.
+      </div>
+      <button id="btnBannerDemo" class="btn btn-sm btn-amber" type="button">Switch to Demo Simulation Mode</button>
+    </div>
+
+    <!-- ====================================================================
+         SECTION 1: INDEPENDENT CONTINUOUS GOOGLE PING ENGINE
+         ==================================================================== -->
+    <section class="card" aria-label="Continuous Google Ping Monitor">
+      <div class="card-header">
+        <h2 class="card-title"><span class="accent-bar accent-emerald"></span>Continuous Google Ping Monitor</h2>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span id="pingHealthBadge" class="health-badge">Initializing</span>
+          <button id="btnBeepToggle" class="btn btn-sm" type="button" title="Subtle Web Audio beep on timeout or >150ms spike">
+            🔕 Alert Beep: OFF
+          </button>
+          <button id="btnPingToggle" class="btn btn-sm btn-danger" type="button">⏸ Pause Ping</button>
+        </div>
+      </div>
+
+      <!-- Google Ping Controls -->
+      <div class="ctrl-bar-inline">
+        <div class="ctrl-item">
+          <span class="ctrl-label">Google Endpoint</span>
+          <select id="selGoogleEp" class="select-input" aria-label="Google Ping Endpoint">
+            <option value="https://www.google.com/generate_204" selected>Google Main (www.google.com/generate_204)</option>
+            <option value="https://connectivitycheck.gstatic.com/generate_204">Google Static / Android (connectivitycheck.gstatic.com)</option>
+            <option value="https://clients3.google.com/generate_204">Google Chrome (clients3.google.com/generate_204)</option>
+            <option value="https://dns.google/resolve?name=google.com">Google Public DNS (dns.google)</option>
+          </select>
+        </div>
+
+        <div class="ctrl-item">
+          <span class="ctrl-label">Interval</span>
+          <select id="selPingInterval" class="select-input" aria-label="Google Ping Interval">
+            <option value="500">500 ms</option>
+            <option value="1000" selected>1 s</option>
+            <option value="2000">2 s</option>
+            <option value="5000">5 s</option>
+          </select>
+        </div>
+
+        <div class="ctrl-item">
+          <span class="ctrl-label">Timeout</span>
+          <select id="selPingTimeout" class="select-input" aria-label="Google Ping Timeout">
+            <option value="2000">2000 ms</option>
+            <option value="3000" selected>3000 ms</option>
+            <option value="5000">5000 ms</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Google Ping KPI Cards -->
+      <div class="ping-kpi-grid tabular">
+        <div class="mini-kpi">
+          <span class="mini-kpi-lbl">Live Google Ping</span>
+          <span id="gPingLive" class="mini-kpi-val" style="color: var(--emerald);">-- ms</span>
+          <span id="gPingMinMax" class="mini-kpi-sub">Min -- / Max --</span>
+        </div>
+        <div class="mini-kpi">
+          <span class="mini-kpi-lbl">Average Ping</span>
+          <span id="gPingAvg" class="mini-kpi-val" style="color: var(--cyan);">-- ms</span>
+          <span class="mini-kpi-sub">Rolling mean</span>
+        </div>
+        <div class="mini-kpi">
+          <span class="mini-kpi-lbl">Jitter (Δms)</span>
+          <span id="gPingJitter" class="mini-kpi-val" style="color: var(--amber);">-- ms</span>
+          <span class="mini-kpi-sub">Consecutive delta</span>
+        </div>
+        <div class="mini-kpi">
+          <span class="mini-kpi-lbl">Idle vs Loaded</span>
+          <span id="gPingBloat" class="mini-kpi-val" style="font-size: 0.92rem;">-- / --</span>
+          <span id="gPingBloatDiff" class="mini-kpi-sub">Bufferbloat: --</span>
+        </div>
+        <div class="mini-kpi">
+          <span class="mini-kpi-lbl">Packet Loss</span>
+          <span id="gPingLoss" class="mini-kpi-val">0.0%</span>
+          <span id="gPingCounts" class="mini-kpi-sub">0 ok / 0 drop</span>
+        </div>
+        <div class="mini-kpi">
+          <span class="mini-kpi-lbl">Google Uptime</span>
+          <span id="gPingUptime" class="mini-kpi-val" style="color: var(--emerald);">100.0%</span>
+          <span id="gPingSent" class="mini-kpi-sub">0 sent</span>
+        </div>
+      </div>
+
+      <!-- Dedicated 120-Sample Continuous Google Ping HiDPI Chart -->
+      <div class="ping-chart-box" id="pingChartBox">
+        <canvas id="pingCanvas"></canvas>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         SECTION 2: CONTINUOUS NETWORK SPEED MONITOR
+         ==================================================================== -->
+    <section class="card" aria-label="Continuous Network Speed Monitor">
+      <div class="card-header">
+        <h2 class="card-title"><span class="accent-bar"></span>Continuous Network Speed Monitor</h2>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span id="speedCycleHint" class="tabular" style="font-size: 0.74rem; color: var(--text-secondary);">Starting...</span>
+          <div class="pill-group" id="unitGroup" role="group" aria-label="Speed Unit">
+            <button class="pill-btn active" data-unit="mbps" type="button">Mbps</button>
+            <button class="pill-btn" data-unit="mbs" type="button">MB/s</button>
+            <button class="pill-btn" data-unit="kbps" type="button">Kbps</button>
+          </div>
+          <button id="btnSpeedToggle" class="btn btn-sm btn-danger" type="button">⏸ Pause Speed</button>
+        </div>
+      </div>
+
+      <!-- Speed Engine Controls -->
+      <div class="ctrl-bar-inline">
+        <div class="ctrl-item">
+          <span class="ctrl-label">Mode</span>
+          <select id="selSpeedMode" class="select-input" aria-label="Speed Test Mode">
+            <option value="full" selected>Download + Upload (Full)</option>
+            <option value="down_only">Download Only</option>
+            <option value="paused">Paused (Google Ping Only)</option>
+          </select>
+        </div>
+
+        <div class="ctrl-item">
+          <span class="ctrl-label">Cycle Delay</span>
+          <select id="selCycleDelay" class="select-input" aria-label="Speed Cycle Delay">
+            <option value="0">0s Continuous</option>
+            <option value="2">2 s</option>
+            <option value="5" selected>5 s</option>
+            <option value="10">10 s</option>
+            <option value="30">30 s</option>
+          </select>
+        </div>
+
+        <div class="ctrl-item">
+          <span class="ctrl-label">Payload</span>
+          <select id="selPayload" class="select-input" aria-label="Payload Size">
+            <option value="auto" selected>Auto Adaptive</option>
+            <option value="2097152">2 MB</option>
+            <option value="5242880">5 MB</option>
+            <option value="10485760">10 MB</option>
+            <option value="26214400">25 MB</option>
+          </select>
+        </div>
+
+        <div class="ctrl-item">
+          <span class="ctrl-label">Data Cap Guard</span>
+          <select id="selDataCap" class="select-input" aria-label="Data Cap Guard">
+            <option value="250">250 MB</option>
+            <option value="500" selected>500 MB</option>
+            <option value="1024">1 GB</option>
+            <option value="0">Unlimited</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 60fps Speedometer + 90-Sample Speed History Chart -->
+      <div class="speed-viz-grid">
+        <div class="gauge-box" id="gaugeBox">
+          <canvas id="gaugeCanvas"></canvas>
+        </div>
+        <div class="speed-chart-box" id="speedChartBox">
+          <canvas id="speedCanvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Speed KPI Row -->
+      <div class="speed-kpi-row tabular">
+        <div class="mini-kpi">
+          <span class="mini-kpi-lbl">Download (Current)</span>
+          <span id="spdDownCurr" class="mini-kpi-val" style="color: var(--cyan);">--</span>
+          <span id="spdDownStats" class="mini-kpi-sub">Avg -- · Peak --</span>
+        </div>
+        <div class="mini-kpi">
+          <span class="mini-kpi-lbl">Upload (Current)</span>
+          <span id="spdUpCurr" class="mini-kpi-val" style="color: var(--violet);">--</span>
+          <span id="spdUpStats" class="mini-kpi-sub">Avg -- · Peak --</span>
+        </div>
+        <div class="mini-kpi">
+          <span class="mini-kpi-lbl">Speed Samples</span>
+          <span id="spdSampleCount" class="mini-kpi-val">0</span>
+          <span class="mini-kpi-sub">Max 90 rolling</span>
+        </div>
+        <div class="mini-kpi">
+          <span class="mini-kpi-lbl">Data Cap Usage</span>
+          <span id="spdCapUsage" class="mini-kpi-val" style="color: var(--emerald);">0.0%</span>
+          <span id="spdCapDetail" class="mini-kpi-sub">0.0 / 500 MB</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         SECTION 3: ACTIVITY READINESS & LIVE EVENT LOG
+         ==================================================================== -->
+    <section class="bottom-grid">
+      <!-- Real-Time Activity Readiness -->
+      <div class="card" aria-label="Activity Readiness">
+        <div class="card-header">
+          <h2 class="card-title"><span class="accent-bar accent-amber"></span>Activity Readiness</h2>
+          <span style="font-size: 0.72rem; color: var(--text-muted);">Live composite rating</span>
+        </div>
+        <div class="readiness-list">
+          <div class="readiness-tile">
+            <span class="readiness-name">4K Video Streaming</span>
+            <span id="rdy4k" class="readiness-pill">Waiting</span>
+          </div>
+          <div class="readiness-tile">
+            <span class="readiness-name">Competitive Gaming</span>
+            <span id="rdyGaming" class="readiness-pill">Waiting</span>
+          </div>
+          <div class="readiness-tile">
+            <span class="readiness-name">HD Video Calls</span>
+            <span id="rdyCalls" class="readiness-pill">Waiting</span>
+          </div>
+          <div class="readiness-tile">
+            <span class="readiness-name">Large File Transfers</span>
+            <span id="rdyTransfers" class="readiness-pill">Waiting</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Event & Outage Log -->
+      <div class="card" aria-label="Live Event and Outage Log">
+        <div class="card-header">
+          <h2 class="card-title"><span class="accent-bar accent-rose"></span>Live Event &amp; Outage Log (Max 40)</h2>
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <div class="pill-group" id="logFilterGroup">
+              <button class="pill-btn active" data-filter="all" type="button">All</button>
+              <button class="pill-btn" data-filter="alert" type="button">Alerts</button>
+              <button class="pill-btn" data-filter="ping" type="button">Ping</button>
+              <button class="pill-btn" data-filter="speed" type="button">Speed</button>
+            </div>
+            <button id="btnClearLog" class="btn btn-sm" type="button">Clear</button>
+          </div>
+        </div>
+        <div id="eventLog" class="log-box"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ==========================================================================
+         1. CONSTANTS & APPLICATION STATE
+         ========================================================================== */
+      const MAX_PING_SAMPLES = 120;
+      const MAX_SPEED_SAMPLES = 90;
+      const MAX_LOG_ENTRIES = 40;
+      const SPIKE_THRESHOLD_MS = 150;
+      const GAUGE_RANGES_MBPS = [10, 25, 50, 100, 250, 500, 1000, 2500];
+
+      const SPEED_ENDPOINTS = [
+        {
+          name: 'Cloudflare Edge',
+          downUrl: (bytes) => `https://speed.cloudflare.com/__down?bytes=${bytes}&cb=${Date.now()}_${Math.random().toString(36).slice(2)}`,
+          upUrl: () => `https://speed.cloudflare.com/__up?cb=${Date.now()}_${Math.random().toString(36).slice(2)}`
+        },
+        {
+          name: 'jsDelivr Fallback',
+          downUrl: () => `https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js?cb=${Date.now()}_${Math.random().toString(36).slice(2)}`,
+          upUrl: null
+        }
+      ];
+
+      const state = {
+        online: navigator.onLine !== false,
+        demoMode: false,
+        sessionStart: Date.now(),
+        beepEnabled: false,
+        audioCtx: null,
+
+        // Independent Google Ping Engine State
+        pingEngine: {
+          running: false,
+          url: 'https://www.google.com/generate_204',
+          intervalMs: 1000,
+          timeoutMs: 3000,
+          timerId: null,
+          abortCtrl: null,
+          consecutiveFails: 0,
+          sent: 0,
+          success: 0,
+          dropped: 0,
+          liveMs: null,
+          minMs: Infinity,
+          maxMs: 0,
+          avgMs: null,
+          jitterMs: 0,
+          idleSum: 0, idleCount: 0,
+          loadedSum: 0, loadedCount: 0,
+          values: [],
+          samples: [], // { ts, timeStr, ms, dropped, loaded }
+          hoverIdx: -1
+        },
+
+        // Independent Continuous Speed Engine State
+        speedEngine: {
+          running: false,
+          mode: 'full', // 'full' | 'down_only' | 'paused'
+          phase: 'IDLE', // 'IDLE' | 'DOWNLOADING' | 'UPLOADING'
+          cycleDelaySec: 5,
+          payloadSetting: 'auto',
+          adaptiveBytes: 2097152, // 2 MB initial
+          dataCapMB: 500,
+          unit: 'mbps', // 'mbps' | 'mbs' | 'kbps'
+          endpointIdx: 0,
+          consecutiveFails: 0,
+          totalBytesUsed: 0,
+          abortCtrl: null,
+          activeXhr: null,
+          cycleTimerId: null,
+          nextCycleAt: 0,
+
+          // Gauge physics
+          liveSpeedMbps: 0,
+          gaugeDisplayMbps: 0,
+          gaugeVelocity: 0,
+          gaugeMaxMbps: 100,
+
+          // Stats
+          down: { curr: null, avg: null, peak: 0, values: [] },
+          up:   { curr: null, avg: null, peak: 0, values: [] },
+          samples: [], // { ts, timeStr, downMbps, upMbps }
+          hoverIdx: -1
+        },
+
+        logFilter: 'all',
+        logs: [] // { ts, msg, level, cat }
+      };
+
+      const els = {
+        netStatusPill: document.getElementById('netStatusPill'),
+        netStatusText: document.getElementById('netStatusText'),
+        btnMasterToggle: document.getElementById('btnMasterToggle'),
+        btnDemoToggle: document.getElementById('btnDemoToggle'),
+        btnResetAll: document.getElementById('btnResetAll'),
+        btnExportCsv: document.getElementById('btnExportCsv'),
+        btnCopyReport: document.getElementById('btnCopyReport'),
+
+        metaConnType: document.getElementById('metaConnType'),
+        metaDownlink: document.getElementById('metaDownlink'),
+        metaRtt: document.getElementById('metaRtt'),
+        metaServer: document.getElementById('metaServer'),
+        metaDataUsed: document.getElementById('metaDataUsed'),
+        metaUptime: document.getElementById('metaUptime'),
+
+        sandboxBanner: document.getElementById('sandboxBanner'),
+        btnBannerDemo: document.getElementById('btnBannerDemo'),
+
+        // Google Ping elements
+        pingHealthBadge: document.getElementById('pingHealthBadge'),
+        btnBeepToggle: document.getElementById('btnBeepToggle'),
+        btnPingToggle: document.getElementById('btnPingToggle'),
+        selGoogleEp: document.getElementById('selGoogleEp'),
+        selPingInterval: document.getElementById('selPingInterval'),
+        selPingTimeout: document.getElementById('selPingTimeout'),
+        gPingLive: document.getElementById('gPingLive'),
+        gPingMinMax: document.getElementById('gPingMinMax'),
+        gPingAvg: document.getElementById('gPingAvg'),
+        gPingJitter: document.getElementById('gPingJitter'),
+        gPingBloat: document.getElementById('gPingBloat'),
+        gPingBloatDiff: document.getElementById('gPingBloatDiff'),
+        gPingLoss: document.getElementById('gPingLoss'),
+        gPingCounts: document.getElementById('gPingCounts'),
+        gPingUptime: document.getElementById('gPingUptime'),
+        gPingSent: document.getElementById('gPingSent'),
+        pingChartBox: document.getElementById('pingChartBox'),
+        pingCanvas: document.getElementById('pingCanvas'),
+
+        // Speed elements
+        speedCycleHint: document.getElementById('speedCycleHint'),
+        unitGroup: document.getElementById('unitGroup'),
+        btnSpeedToggle: document.getElementById('btnSpeedToggle'),
+        selSpeedMode: document.getElementById('selSpeedMode'),
+        selCycleDelay: document.getElementById('selCycleDelay'),
+        selPayload: document.getElementById('selPayload'),
+        selDataCap: document.getElementById('selDataCap'),
+        gaugeBox: document.getElementById('gaugeBox'),
+        gaugeCanvas: document.getElementById('gaugeCanvas'),
+        speedChartBox: document.getElementById('speedChartBox'),
+        speedCanvas: document.getElementById('speedCanvas'),
+        spdDownCurr: document.getElementById('spdDownCurr'),
+        spdDownStats: document.getElementById('spdDownStats'),
+        spdUpCurr: document.getElementById('spdUpCurr'),
+        spdUpStats: document.getElementById('spdUpStats'),
+        spdSampleCount: document.getElementById('spdSampleCount'),
+        spdCapUsage: document.getElementById('spdCapUsage'),
+        spdCapDetail: document.getElementById('spdCapDetail'),
+
+        // Readiness & Log
+        rdy4k: document.getElementById('rdy4k'),
+        rdyGaming: document.getElementById('rdyGaming'),
+        rdyCalls: document.getElementById('rdyCalls'),
+        rdyTransfers: document.getElementById('rdyTransfers'),
+        logFilterGroup: document.getElementById('logFilterGroup'),
+        btnClearLog: document.getElementById('btnClearLog'),
+        eventLog: document.getElementById('eventLog')
+      };
+
+      /* ==========================================================================
+         2. HELPERS: UNITS, WEB AUDIO BEEP & LOGGING
+         ========================================================================== */
+      function unitLabel() {
+        if (state.speedEngine.unit === 'mbs') return 'MB/s';
+        if (state.speedEngine.unit === 'kbps') return 'Kbps';
+        return 'Mbps';
+      }
+
+      function convertSpeed(mbps) {
+        if (mbps === null || mbps === undefined || !isFinite(mbps)) return null;
+        if (state.speedEngine.unit === 'mbs') return mbps / 8;
+        if (state.speedEngine.unit === 'kbps') return mbps * 1000;
+        return mbps;
+      }
+
+      function formatSpeed(mbps) {
+        const v = convertSpeed(mbps);
+        if (v === null) return '--';
+        if (state.speedEngine.unit === 'kbps') return Math.round(v).toLocaleString();
+        if (v >= 100) return v.toFixed(1);
+        return v.toFixed(2);
+      }
+
+      function playAlertBeep(isTimeout) {
+        if (!state.beepEnabled) return;
+        try {
+          if (!state.audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            state.audioCtx = new AC();
+          }
+          if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
+          const now = state.audioCtx.currentTime;
+          const osc = state.audioCtx.createOscillator();
+          const gain = state.audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(isTimeout ? 320 : 620, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(0.08, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+          osc.connect(gain);
+          gain.connect(state.audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        } catch (_) {}
+      }
+
+      function addLog(msg, level = 'info', cat = 'sys') {
+        const ts = new Date().toTimeString().split(' ')[0];
+        state.logs.unshift({ ts, msg, level, cat });
+        if (state.logs.length > MAX_LOG_ENTRIES) state.logs.pop();
+        renderLogs();
+      }
+
+      function renderLogs() {
+        const f = state.logFilter;
+        const filtered = state.logs.filter((item) => {
+          if (f === 'all') return true;
+          if (f === 'alert') return item.level === 'warn' || item.level === 'err';
+          return item.cat === f;
+        });
+
+        const frag = document.createDocumentFragment();
+        for (const item of filtered) {
+          const row = document.createElement('div');
+          row.className = 'log-row';
+          row.innerHTML = `<span class="log-ts">[${item.ts}]</span><span class="log-msg ${item.level}">${item.msg}</span>`;
+          frag.appendChild(row);
+        }
+        els.eventLog.innerHTML = '';
+        els.eventLog.appendChild(frag);
+      }
+
+      function updateMetaConnection() {
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        if (conn) {
+          els.metaConnType.textContent = (conn.effectiveType || 'unknown').toUpperCase();
+          els.metaDownlink.textContent = conn.downlink !== undefined ? `${conn.downlink} Mbps` : 'N/A';
+          els.metaRtt.textContent = conn.rtt !== undefined ? `${conn.rtt} ms` : 'N/A';
+        } else {
+          els.metaConnType.textContent = 'Standard';
+          els.metaDownlink.textContent = 'N/A';
+          els.metaRtt.textContent = 'N/A';
+        }
+        els.metaServer.textContent = state.demoMode
+          ? 'Demo Simulator'
+          : SPEED_ENDPOINTS[state.speedEngine.endpointIdx].name;
+      }
+
+      function syncMasterButton() {
+        const anyRunning = state.pingEngine.running || state.speedEngine.running;
+        if (anyRunning) {
+          els.btnMasterToggle.className = 'btn btn-danger';
+          els.btnMasterToggle.textContent = '⏸ Pause All';
+        } else {
+          els.btnMasterToggle.className = 'btn btn-primary';
+          els.btnMasterToggle.textContent = '▶ Start All';
+        }
+
+        if (!state.online && !state.demoMode) {
+          els.netStatusPill.dataset.state = 'offline';
+          els.netStatusText.textContent = 'OFFLINE';
+        } else if (anyRunning) {
+          els.netStatusPill.dataset.state = 'live';
+          els.netStatusText.textContent = state.demoMode ? 'DEMO LIVE' : 'LIVE';
+        } else {
+          els.netStatusPill.dataset.state = 'paused';
+          els.netStatusText.textContent = 'PAUSED';
+        }
+      }
+
+      /* ==========================================================================
+         3. INDEPENDENT CONTINUOUS GOOGLE PING ENGINE
+         ========================================================================== */
+      async function executeGooglePing() {
+        const pe = state.pingEngine;
+        if (!pe.running) return;
+
+        const isLoaded = state.speedEngine.phase === 'DOWNLOADING' || state.speedEngine.phase === 'UPLOADING';
+        pe.sent++;
+
+        let ok = false;
+        let ms = null;
+
+        if (state.demoMode) {
+          await new Promise((r) => setTimeout(r, 40 + Math.random() * 40));
+          if (!pe.running) return;
+          const dropped = Math.random() < 0.025;
+          if (!dropped) {
+            ok = true;
+            const base = isLoaded ? 48 : 22;
+            ms = base + Math.random() * 18 + (Math.random() < 0.05 ? 115 : 0);
+          }
+        } else if (!state.online) {
+          ok = false;
+        } else {
+          const ac = new AbortController();
+          pe.abortCtrl = ac;
+          const tid = setTimeout(() => ac.abort(), pe.timeoutMs);
+          const sep = pe.url.includes('?') ? '&' : '?';
+          const targetUrl = `${pe.url}${sep}t=${Date.now()}&r=${Math.random()}`;
+          const t0 = performance.now();
+
+          try {
+            await fetch(targetUrl, {
+              mode: 'no-cors',
+              cache: 'no-store',
+              signal: ac.signal
+            });
+            clearTimeout(tid);
+            ms = Math.max(1, performance.now() - t0);
+            ok = true;
+          } catch (_) {
+            clearTimeout(tid);
+            if (!pe.running) return;
+            ok = false;
+          } finally {
+            pe.abortCtrl = null;
+          }
+        }
+
+        const now = new Date();
+        if (ok) {
+          pe.consecutiveFails = 0;
+          pe.success++;
+          pe.liveMs = ms;
+          pe.minMs = Math.min(pe.minMs, ms);
+          pe.maxMs = Math.max(pe.maxMs, ms);
+          pe.values.push(ms);
+          if (pe.values.length > 240) pe.values.shift();
+          pe.avgMs = pe.values.reduce((a, b) => a + b, 0) / pe.values.length;
+
+          if (pe.values.length >= 2) {
+            let sumD = 0;
+            for (let i = 1; i < pe.values.length; i++) {
+              sumD += Math.abs(pe.values[i] - pe.values[i - 1]);
+            }
+            pe.jitterMs = sumD / (pe.values.length - 1);
+          }
+
+          if (isLoaded) {
+            pe.loadedSum += ms;
+            pe.loadedCount++;
+          } else {
+            pe.idleSum += ms;
+            pe.idleCount++;
+          }
+
+          if (ms > SPIKE_THRESHOLD_MS) {
+            playAlertBeep(false);
+            addLog(`Google Ping spike: ${ms.toFixed(1)} ms (${isLoaded ? 'Loaded' : 'Idle'})`, 'warn', 'ping');
+          }
+        } else {
+          pe.dropped++;
+          pe.liveMs = null;
+          pe.consecutiveFails++;
+          playAlertBeep(true);
+          addLog(`Google Ping timeout / dropped (${pe.timeoutMs}ms limit)`, 'err', 'ping');
+
+          if (!state.demoMode && pe.consecutiveFails >= 4) {
+            els.sandboxBanner.classList.add('visible');
+          }
+        }
+
+        pe.samples.push({
+          ts: now.getTime(),
+          timeStr: now.toTimeString().split(' ')[0],
+          ms: ok ? ms : null,
+          dropped: !ok,
+          loaded: isLoaded
+        });
+        if (pe.samples.length > MAX_PING_SAMPLES) pe.samples.shift();
+
+        updateGooglePingUI();
+        updateReadinessUI();
+
+        if (pe.running) {
+          pe.timerId = setTimeout(executeGooglePing, pe.intervalMs);
+        }
+      }
+
+      function updateGooglePingUI() {
+        const pe = state.pingEngine;
+
+        // Live & Min/Max
+        els.gPingLive.textContent = pe.liveMs !== null ? `${pe.liveMs.toFixed(1)} ms` : (pe.sent > 0 ? 'TIMEOUT' : '-- ms');
+        els.gPingMinMax.textContent = pe.minMs < Infinity
+          ? `Min ${pe.minMs.toFixed(0)} / Max ${pe.maxMs.toFixed(0)} ms`
+          : 'Min -- / Max --';
+
+        els.gPingAvg.textContent = pe.avgMs !== null ? `${pe.avgMs.toFixed(1)} ms` : '-- ms';
+        els.gPingJitter.textContent = `${pe.jitterMs.toFixed(1)} ms`;
+
+        // Idle vs Loaded (Bufferbloat)
+        const idleAvg = pe.idleCount > 0 ? pe.idleSum / pe.idleCount : null;
+        const loadAvg = pe.loadedCount > 0 ? pe.loadedSum / pe.loadedCount : null;
+        els.gPingBloat.textContent = `${idleAvg !== null ? idleAvg.toFixed(0) : '--'} / ${loadAvg !== null ? loadAvg.toFixed(0) : '--'} ms`;
+        if (idleAvg !== null && loadAvg !== null) {
+          const diff = loadAvg - idleAvg;
+          els.gPingBloatDiff.textContent = `Bufferbloat: ${diff >= 0 ? '+' : ''}${diff.toFixed(0)} ms`;
+        } else {
+          els.gPingBloatDiff.textContent = 'Bufferbloat: measuring';
+        }
+
+        // Loss & Uptime
+        const lossPct = pe.sent > 0 ? (pe.dropped / pe.sent) * 100 : 0;
+        const upPct = pe.sent > 0 ? (pe.success / pe.sent) * 100 : 100;
+        els.gPingLoss.textContent = `${lossPct.toFixed(1)}%`;
+        els.gPingLoss.style.color = lossPct > 2 ? 'var(--rose)' : lossPct > 0 ? 'var(--amber)' : 'var(--text-primary)';
+        els.gPingCounts.textContent = `${pe.success} ok / ${pe.dropped} drop`;
+        els.gPingUptime.textContent = `${upPct.toFixed(1)}%`;
+        els.gPingSent.textContent = `${pe.sent} sent`;
+
+        // Health Badge
+        const b = els.pingHealthBadge;
+        if (!state.online && !state.demoMode) {
+          b.className = 'health-badge timeout';
+          b.textContent = 'Offline';
+        } else if (pe.liveMs === null && pe.sent > 0) {
+          b.className = 'health-badge timeout';
+          b.textContent = 'Timeout';
+        } else if (pe.liveMs !== null) {
+          if (pe.liveMs < 35) { b.className = 'health-badge excellent'; b.textContent = 'Excellent'; }
+          else if (pe.liveMs <= 70) { b.className = 'health-badge good'; b.textContent = 'Good'; }
+          else if (pe.liveMs <= 130) { b.className = 'health-badge fair'; b.textContent = 'Fair'; }
+          else { b.className = 'health-badge poor'; b.textContent = 'Poor'; }
+        }
+      }
+
+      function startPingEngine() {
+        const pe = state.pingEngine;
+        if (pe.running) return;
+        pe.running = true;
+        els.btnPingToggle.className = 'btn btn-sm btn-danger';
+        els.btnPingToggle.textContent = '⏸ Pause Ping';
+        syncMasterButton();
+        executeGooglePing();
+      }
+
+      function stopPingEngine() {
+        const pe = state.pingEngine;
+        pe.running = false;
+        clearTimeout(pe.timerId);
+        if (pe.abortCtrl) {
+          try { pe.abortCtrl.abort(); } catch (_) {}
+          pe.abortCtrl = null;
+        }
+        els.btnPingToggle.className = 'btn btn-sm btn-primary';
+        els.btnPingToggle.textContent = '▶ Resume Ping';
+        syncMasterButton();
+      }
+
+      /* ==========================================================================
+         4. CONTINUOUS NETWORK SPEED ENGINE (STREAMING FETCH + XHR UPLOAD)
+         ========================================================================== */
+      function addBytesUsed(bytes) {
+        const se = state.speedEngine;
+        se.totalBytesUsed += bytes;
+        const usedMB = se.totalBytesUsed / (1024 * 1024);
+        els.metaDataUsed.textContent = `${usedMB.toFixed(2)} MB`;
+
+        if (se.dataCapMB > 0) {
+          const pct = Math.min(100, (usedMB / se.dataCapMB) * 100);
+          els.spdCapUsage.textContent = `${pct.toFixed(1)}%`;
+          els.spdCapUsage.style.color = pct > 85 ? 'var(--rose)' : pct > 60 ? 'var(--amber)' : 'var(--emerald)';
+          els.spdCapDetail.textContent = `${usedMB.toFixed(1)} / ${se.dataCapMB} MB`;
+        } else {
+          els.spdCapUsage.textContent = '∞';
+          els.spdCapDetail.textContent = `${usedMB.toFixed(1)} MB used`;
+        }
+      }
+
+      function checkDataCap() {
+        const se = state.speedEngine;
+        if (se.dataCapMB <= 0) return false;
+        const usedMB = se.totalBytesUsed / (1024 * 1024);
+        if (usedMB >= se.dataCapMB) {
+          stopSpeedEngine();
+          addLog(`Speed test auto-paused: Data Cap Guard (${se.dataCapMB} MB) reached. Google Ping continues.`, 'warn', 'speed');
+          return true;
+        }
+        return false;
+      }
+
+      function createRandomPayload(len) {
+        const buf = new Uint8Array(len);
+        const chunk = 65536;
+        for (let off = 0; off < len; off += chunk) {
+          const slice = buf.subarray(off, Math.min(off + chunk, len));
+          if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(slice);
+          else for (let i = 0; i < slice.length; i++) slice[i] = (Math.random() * 256) | 0;
+        }
+        return buf;
+      }
+
+      async function runDownload() {
+        const se = state.speedEngine;
+        se.phase = 'DOWNLOADING';
+        const targetBytes = se.payloadSetting === 'auto' ? se.adaptiveBytes : Number(se.payloadSetting);
+
+        if (state.demoMode) {
+          const base = 165 + Math.sin(Date.now() / 6500) * 40 + (Math.random() - 0.5) * 18;
+          for (let i = 0; i < 12; i++) {
+            if (!se.running) return null;
+            await new Promise((r) => setTimeout(r, 95));
+            se.liveSpeedMbps = Math.max(8, base + (Math.random() - 0.5) * 15);
+          }
+          addBytesUsed(targetBytes);
+          return Math.max(8, base);
+        }
+
+        const ep = SPEED_ENDPOINTS[se.endpointIdx];
+        const ac = new AbortController();
+        se.abortCtrl = ac;
+        const tid = setTimeout(() => ac.abort(), 16000);
+
+        const tStart = performance.now();
+        let received = 0;
+        let lastTick = tStart;
+
+        try {
+          const res = await fetch(ep.downUrl(targetBytes), {
+            method: 'GET',
+            cache: 'no-store',
+            mode: 'cors',
+            signal: ac.signal
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+          if (res.body && typeof res.body.getReader === 'function') {
+            const reader = res.body.getReader();
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (!se.running) { ac.abort(); return null; }
+              received += value.byteLength;
+              const now = performance.now();
+              if (now - lastTick >= 90) {
+                lastTick = now;
+                const elapsed = Math.max(0.02, (now - tStart) / 1000);
+                se.liveSpeedMbps = (received * 8) / (elapsed * 1e6);
+              }
+            }
+          } else {
+            const buf = await res.arrayBuffer();
+            received = buf.byteLength;
+          }
+
+          clearTimeout(tid);
+          addBytesUsed(received);
+          const totalSec = Math.max(0.02, (performance.now() - tStart) / 1000);
+          const mbps = (received * 8) / (totalSec * 1e6);
+          se.liveSpeedMbps = mbps;
+
+          if (se.payloadSetting === 'auto') {
+            const ideal = Math.round((mbps * 1e6 / 8) * 1.1);
+            se.adaptiveBytes = Math.max(524288, Math.min(15728640, ideal));
+          }
+          return mbps;
+        } catch (_) {
+          clearTimeout(tid);
+          return null;
+        } finally {
+          se.abortCtrl = null;
+        }
+      }
+
+      async function runUpload() {
+        const se = state.speedEngine;
+        se.phase = 'UPLOADING';
+
+        if (state.demoMode) {
+          const base = 54 + Math.cos(Date.now() / 7000) * 12 + (Math.random() - 0.5) * 8;
+          for (let i = 0; i < 10; i++) {
+            if (!se.running) return null;
+            await new Promise((r) => setTimeout(r, 95));
+            se.liveSpeedMbps = Math.max(4, base + (Math.random() - 0.5) * 6);
+          }
+          addBytesUsed(1048576);
+          return Math.max(4, base);
+        }
+
+        const ep = SPEED_ENDPOINTS[se.endpointIdx];
+        if (!ep.upUrl) return null;
+
+        const upBytes = se.payloadSetting === 'auto'
+          ? Math.max(524288, Math.min(3145728, Math.round(se.adaptiveBytes * 0.35)))
+          : Math.min(3145728, Number(se.payloadSetting));
+
+        const payload = createRandomPayload(upBytes);
+
+        return new Promise((resolve) => {
+          const xhr = new XMLHttpRequest();
+          se.activeXhr = xhr;
+          const tStart = performance.now();
+          let loaded = 0;
+
+          xhr.open('POST', ep.upUrl(), true);
+          xhr.timeout = 14000;
+
+          xhr.upload.onprogress = (e) => {
+            if (!se.running) { xhr.abort(); return; }
+            if (e.lengthComputable || e.loaded > 0) {
+              loaded = e.loaded;
+              const sec = Math.max(0.02, (performance.now() - tStart) / 1000);
+              se.liveSpeedMbps = (loaded * 8) / (sec * 1e6);
+            }
+          };
+
+          xhr.onload = () => {
+            se.activeXhr = null;
+            if (xhr.status < 200 || xhr.status >= 300) { resolve(null); return; }
+            const sent = loaded || upBytes;
+            addBytesUsed(sent);
+            const sec = Math.max(0.02, (performance.now() - tStart) / 1000);
+            const mbps = (sent * 8) / (sec * 1e6);
+            se.liveSpeedMbps = mbps;
+            resolve(mbps);
+          };
+
+          xhr.onerror = xhr.ontimeout = xhr.onabort = () => {
+            se.activeXhr = null;
+            resolve(null);
+          };
+
+          try { xhr.send(payload); } catch (_) { se.activeXhr = null; resolve(null); }
+        });
+      }
+
+      async function executeSpeedCycle() {
+        const se = state.speedEngine;
+        if (!se.running || se.mode === 'paused') return;
+        if (!state.online && !state.demoMode) {
+          scheduleSpeedCycle(2500);
+          return;
+        }
+        if (checkDataCap()) return;
+
+        const downMbps = await runDownload();
+        if (!se.running) return;
+
+        if (downMbps === null && !state.demoMode) {
+          se.consecutiveFails++;
+          if (se.consecutiveFails >= 2 && se.endpointIdx < SPEED_ENDPOINTS.length - 1) {
+            se.endpointIdx++;
+            updateMetaConnection();
+            addLog(`Switched speed server to ${SPEED_ENDPOINTS[se.endpointIdx].name}`, 'warn', 'speed');
+          } else if (se.consecutiveFails >= 3) {
+            els.sandboxBanner.classList.add('visible');
+            addLog('Speed servers unreachable (CORS/sandbox).', 'err', 'speed');
+          }
+        } else if (downMbps !== null) {
+          se.consecutiveFails = 0;
+        }
+
+        let upMbps = null;
+        if (se.mode === 'full' && downMbps !== null && !checkDataCap()) {
+          upMbps = await runUpload();
+          if (!se.running) return;
+        }
+
+        se.phase = 'IDLE';
+
+        if (downMbps !== null) {
+          se.down.curr = downMbps;
+          se.down.values.push(downMbps);
+          if (se.down.values.length > 200) se.down.values.shift();
+          se.down.peak = Math.max(se.down.peak, downMbps);
+          se.down.avg = se.down.values.reduce((a, b) => a + b, 0) / se.down.values.length;
+        }
+
+        if (upMbps !== null) {
+          se.up.curr = upMbps;
+          se.up.values.push(upMbps);
+          if (se.up.values.length > 200) se.up.values.shift();
+          se.up.peak = Math.max(se.up.peak, upMbps);
+          se.up.avg = se.up.values.reduce((a, b) => a + b, 0) / se.up.values.length;
+        }
+
+        if (downMbps !== null || upMbps !== null) {
+          const now = new Date();
+          se.samples.push({
+            ts: now.getTime(),
+            timeStr: now.toTimeString().split(' ')[0],
+            downMbps,
+            upMbps
+          });
+          if (se.samples.length > MAX_SPEED_SAMPLES) se.samples.shift();
+
+          const msgParts = [];
+          if (downMbps !== null) msgParts.push(`Down ${formatSpeed(downMbps)} ${unitLabel()}`);
+          if (upMbps !== null) msgParts.push(`Up ${formatSpeed(upMbps)} ${unitLabel()}`);
+          addLog(`Speed cycle: ${msgParts.join(' · ')}`, 'ok', 'speed');
+        }
+
+        updateSpeedUI();
+        updateReadinessUI();
+
+        if (!checkDataCap() && se.running) {
+          scheduleSpeedCycle(se.cycleDelaySec * 1000);
+        }
+      }
+
+      function scheduleSpeedCycle(delayMs) {
+        const se = state.speedEngine;
+        if (!se.running) return;
+        clearTimeout(se.cycleTimerId);
+        se.nextCycleAt = performance.now() + delayMs;
+        se.cycleTimerId = setTimeout(executeSpeedCycle, Math.max(80, delayMs));
+      }
+
+      function updateSpeedUI() {
+        const se = state.speedEngine;
+        const u = unitLabel();
+        els.spdDownCurr.textContent = se.down.curr !== null ? `${formatSpeed(se.down.curr)} ${u}` : '--';
+        els.spdDownStats.textContent = `Avg ${formatSpeed(se.down.avg)} · Peak ${se.down.peak > 0 ? formatSpeed(se.down.peak) : '--'}`;
+
+        els.spdUpCurr.textContent = se.up.curr !== null ? `${formatSpeed(se.up.curr)} ${u}` : '--';
+        els.spdUpStats.textContent = `Avg ${formatSpeed(se.up.avg)} · Peak ${se.up.peak > 0 ? formatSpeed(se.up.peak) : '--'}`;
+
+        els.spdSampleCount.textContent = se.samples.length;
+      }
+
+      function startSpeedEngine() {
+        const se = state.speedEngine;
+        if (se.running) return;
+        if (se.mode === 'paused') {
+          se.mode = 'full';
+          els.selSpeedMode.value = 'full';
+        }
+        se.running = true;
+        els.btnSpeedToggle.className = 'btn btn-sm btn-danger';
+        els.btnSpeedToggle.textContent = '⏸ Pause Speed';
+        syncMasterButton();
+        executeSpeedCycle();
+      }
+
+      function stopSpeedEngine() {
+        const se = state.speedEngine;
+        se.running = false;
+        se.phase = 'IDLE';
+        se.liveSpeedMbps = 0;
+        clearTimeout(se.cycleTimerId);
+        if (se.abortCtrl) { try { se.abortCtrl.abort(); } catch (_) {} se.abortCtrl = null; }
+        if (se.activeXhr) { try { se.activeXhr.abort(); } catch (_) {} se.activeXhr = null; }
+        els.btnSpeedToggle.className = 'btn btn-sm btn-primary';
+        els.btnSpeedToggle.textContent = '▶ Resume Speed';
+        els.speedCycleHint.textContent = 'Paused';
+        syncMasterButton();
+      }
+
+      /* ==========================================================================
+         5. ACTIVITY READINESS COMPUTATION
+         ========================================================================== */
+      function setReadiness(el, cls, txt) {
+        el.className = `readiness-pill ${cls}`;
+        el.textContent = txt;
+      }
+
+      function updateReadinessUI() {
+        const d = state.speedEngine.down.curr ?? state.speedEngine.down.avg;
+        const u = state.speedEngine.up.curr ?? state.speedEngine.up.avg;
+        const p = state.pingEngine.liveMs ?? state.pingEngine.avgMs;
+        const j = state.pingEngine.jitterMs;
+        const loss = state.pingEngine.sent > 0 ? (state.pingEngine.dropped / state.pingEngine.sent) * 100 : 0;
+
+        if (d !== null) {
+          if (d >= 25 && loss < 2) setReadiness(els.rdy4k, 'optimal', 'Optimal');
+          else if (d >= 12) setReadiness(els.rdy4k, 'fair', 'Fair');
+          else setReadiness(els.rdy4k, 'poor', 'Poor');
+
+          if (d >= 60) setReadiness(els.rdyTransfers, 'optimal', 'Optimal');
+          else if (d >= 20) setReadiness(els.rdyTransfers, 'fair', 'Fair');
+          else setReadiness(els.rdyTransfers, 'poor', 'Poor');
+        }
+
+        if (p !== null) {
+          if (p <= 40 && j <= 12 && loss < 0.5) setReadiness(els.rdyGaming, 'optimal', 'Optimal');
+          else if (p <= 85 && j <= 30 && loss < 2) setReadiness(els.rdyGaming, 'fair', 'Fair');
+          else setReadiness(els.rdyGaming, 'poor', 'Poor');
+
+          const upOk = u === null || u >= 5;
+          if (p <= 70 && j <= 25 && loss < 1 && upOk) setReadiness(els.rdyCalls, 'optimal', 'Optimal');
+          else if (p <= 130 && loss < 3) setReadiness(els.rdyCalls, 'fair', 'Fair');
+          else setReadiness(els.rdyCalls, 'poor', 'Poor');
+        }
+      }
+
+      /* ==========================================================================
+         6. 60FPS HiDPI CANVAS VISUALIZATIONS (PING CHART, GAUGE, SPEED CHART)
+         ========================================================================== */
+      const pCtx = els.pingCanvas.getContext('2d', { alpha: false });
+      const gCtx = els.gaugeCanvas.getContext('2d', { alpha: false });
+      const sCtx = els.speedCanvas.getContext('2d', { alpha: false });
+
+      let pW = 600, pH = 210;
+      let gW = 320, gH = 255;
+      let sW = 600, sH = 255;
+
+      function resizeAllCanvases() {
+        const dpr = window.devicePixelRatio || 1;
+
+        const pr = els.pingChartBox.getBoundingClientRect();
+        pW = Math.max(200, pr.width); pH = Math.max(160, pr.height);
+        els.pingCanvas.width = Math.round(pW * dpr);
+        els.pingCanvas.height = Math.round(pH * dpr);
+        pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const gr = els.gaugeBox.getBoundingClientRect();
+        gW = Math.max(200, gr.width); gH = Math.max(200, gr.height);
+        els.gaugeCanvas.width = Math.round(gW * dpr);
+        els.gaugeCanvas.height = Math.round(gH * dpr);
+        gCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const sr = els.speedChartBox.getBoundingClientRect();
+        sW = Math.max(200, sr.width); sH = Math.max(200, sr.height);
+        els.speedCanvas.width = Math.round(sW * dpr);
+        els.speedCanvas.height = Math.round(sH * dpr);
+        sCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(resizeAllCanvases);
+        ro.observe(els.pingChartBox);
+        ro.observe(els.gaugeBox);
+        ro.observe(els.speedChartBox);
+      } else {
+        window.addEventListener('resize', resizeAllCanvases);
+      }
+      resizeAllCanvases();
+
+      // --- 6A. Dedicated Continuous Google Ping Chart (120 Samples) ---
+      function drawGooglePingChart() {
+        pCtx.fillStyle = '#070b13';
+        pCtx.fillRect(0, 0, pW, pH);
+
+        const padL = 44, padR = 16, padT = 16, padB = 24;
+        const plotW = Math.max(40, pW - padL - padR);
+        const plotH = Math.max(40, pH - padT - padB);
+
+        const samples = state.pingEngine.samples;
+        let maxMs = 120;
+        for (const s of samples) {
+          if (s.ms !== null && s.ms > maxMs) maxMs = s.ms;
+        }
+        maxMs = Math.ceil((maxMs * 1.15) / 20) * 20;
+
+        // Gridlines
+        pCtx.strokeStyle = 'rgba(31, 43, 66, 0.55)';
+        pCtx.lineWidth = 1;
+        pCtx.font = '600 10px ui-monospace, monospace';
+        pCtx.textAlign = 'right';
+
+        for (let i = 0; i <= 4; i++) {
+          const y = padT + (plotH / 4) * i;
+          pCtx.beginPath();
+          pCtx.moveTo(padL, y + 0.5);
+          pCtx.lineTo(padL + plotW, y + 0.5);
+          pCtx.stroke();
+          pCtx.fillStyle = '#64748b';
+          pCtx.fillText(`${Math.round(maxMs * (1 - i / 4))}ms`, padL - 6, y + 3);
+        }
+
+        const yFor = (ms) => padT + plotH - (Math.min(maxMs, ms) / maxMs) * plotH;
+
+        // Threshold guide lines (50ms emerald, 100ms amber)
+        [
+          { val: 50, color: 'rgba(16, 185, 129, 0.35)' },
+          { val: 100, color: 'rgba(245, 158, 11, 0.35)' }
+        ].forEach((th) => {
+          if (th.val < maxMs) {
+            const ty = yFor(th.val);
+            pCtx.strokeStyle = th.color;
+            pCtx.setLineDash([4, 4]);
+            pCtx.beginPath();
+            pCtx.moveTo(padL, ty);
+            pCtx.lineTo(padL + plotW, ty);
+            pCtx.stroke();
+            pCtx.setLineDash([]);
+          }
+        });
+
+        const n = samples.length;
+        if (n === 0) {
+          pCtx.fillStyle = '#475569';
+          pCtx.font = '600 12px -apple-system, sans-serif';
+          pCtx.textAlign = 'center';
+          pCtx.fillText('Pinging Google servers...', padL + plotW / 2, padT + plotH / 2);
+          return;
+        }
+
+        const xFor = (i) => padL + (n === 1 ? plotW : (i / (n - 1)) * plotW);
+
+        // Gradient Area & Line
+        const okPts = [];
+        for (let i = 0; i < n; i++) {
+          if (samples[i].ms !== null) okPts.push({ x: xFor(i), y: yFor(samples[i].ms), ms: samples[i].ms });
+        }
+
+        if (okPts.length > 1) {
+          pCtx.beginPath();
+          okPts.forEach((pt, idx) => (idx === 0 ? pCtx.moveTo(pt.x, pt.y) : pCtx.lineTo(pt.x, pt.y)));
+          pCtx.lineTo(okPts[okPts.length - 1].x, padT + plotH);
+          pCtx.lineTo(okPts[0].x, padT + plotH);
+          pCtx.closePath();
+          const grad = pCtx.createLinearGradient(0, padT, 0, padT + plotH);
+          grad.addColorStop(0, 'rgba(16, 185, 129, 0.30)');
+          grad.addColorStop(1, 'rgba(16, 185, 129, 0.01)');
+          pCtx.fillStyle = grad;
+          pCtx.fill();
+
+          pCtx.beginPath();
+          okPts.forEach((pt, idx) => (idx === 0 ? pCtx.moveTo(pt.x, pt.y) : pCtx.lineTo(pt.x, pt.y)));
+          pCtx.strokeStyle = '#10b981';
+          pCtx.lineWidth = 2;
+          pCtx.stroke();
+        }
+
+        // Color-coded dots & red drop bars
+        for (let i = 0; i < n; i++) {
+          const s = samples[i];
+          const x = xFor(i);
+          if (s.dropped) {
+            pCtx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
+            pCtx.lineWidth = 2;
+            pCtx.beginPath();
+            pCtx.moveTo(x, padT);
+            pCtx.lineTo(x, padT + plotH);
+            pCtx.stroke();
+          } else {
+            const y = yFor(s.ms);
+            pCtx.fillStyle = s.ms < 70 ? '#10b981' : s.ms <= 130 ? '#f59e0b' : '#f43f5e';
+            pCtx.beginPath();
+            pCtx.arc(x, y, 2.5, 0, Math.PI * 2);
+            pCtx.fill();
+          }
+        }
+
+        // Moving average dashed line
+        if (state.pingEngine.avgMs !== null) {
+          const ay = yFor(state.pingEngine.avgMs);
+          pCtx.strokeStyle = 'rgba(6, 182, 212, 0.7)';
+          pCtx.setLineDash([5, 4]);
+          pCtx.lineWidth = 1.2;
+          pCtx.beginPath();
+          pCtx.moveTo(padL, ay);
+          pCtx.lineTo(padL + plotW, ay);
+          pCtx.stroke();
+          pCtx.setLineDash([]);
+        }
+
+        // Hover Tooltip
+        const hi = state.pingEngine.hoverIdx;
+        if (hi >= 0 && hi < n) {
+          const s = samples[hi];
+          const hx = xFor(hi);
+          pCtx.strokeStyle = 'rgba(241, 245, 249, 0.35)';
+          pCtx.lineWidth = 1;
+          pCtx.beginPath();
+          pCtx.moveTo(hx, padT);
+          pCtx.lineTo(hx, padT + plotH);
+          pCtx.stroke();
+
+          const boxW = 154, boxH = 58;
+          const bx = hx + 12 + boxW > pW - padR ? hx - boxW - 12 : hx + 12;
+          const by = padT + 6;
+
+          pCtx.fillStyle = 'rgba(11, 15, 25, 0.94)';
+          pCtx.strokeStyle = '#334566';
+          pCtx.fillRect(bx, by, boxW, boxH);
+          pCtx.strokeRect(bx, by, boxW, boxH);
+
+          pCtx.fillStyle = '#e2e8f0';
+          pCtx.font = '600 10.5px ui-monospace, monospace';
+          pCtx.textAlign = 'left';
+          pCtx.fillText(`Time:   ${s.timeStr}`, bx + 8, by + 16);
+          pCtx.fillText(`Ping:   ${s.dropped ? 'TIMEOUT' : s.ms.toFixed(1) + ' ms'}`, bx + 8, by + 32);
+          pCtx.fillText(`State:  ${s.loaded ? 'Loaded' : 'Idle'}`, bx + 8, by + 48);
+        }
+      }
+
+      // --- 6B. Spring-Damped 240° Live Speedometer Gauge ---
+      function pickAutoMaxMbps(val) {
+        for (const r of GAUGE_RANGES_MBPS) {
+          if (val <= r * 0.92) return r;
+        }
+        return Math.ceil(val / 500) * 500;
+      }
+
+      function drawGauge() {
+        const se = state.speedEngine;
+        const target = se.phase === 'IDLE' ? (se.down.curr || 0) * (se.running ? 0.3 : 0) : se.liveSpeedMbps;
+        se.gaugeVelocity = (se.gaugeVelocity + (target - se.gaugeDisplayMbps) * 0.12) * 0.72;
+        se.gaugeDisplayMbps = Math.max(0, se.gaugeDisplayMbps + se.gaugeVelocity);
+
+        const peakRef = Math.max(se.gaugeDisplayMbps, se.down.peak, se.up.peak, 10);
+        se.gaugeMaxMbps += (pickAutoMaxMbps(peakRef) - se.gaugeMaxMbps) * 0.1;
+
+        const bg = gCtx.createRadialGradient(gW / 2, gH * 0.56, 10, gW / 2, gH * 0.56, Math.max(gW, gH) * 0.65);
+        bg.addColorStop(0, '#152036');
+        bg.addColorStop(1, '#090d16');
+        gCtx.fillStyle = bg;
+        gCtx.fillRect(0, 0, gW, gH);
+
+        const cx = gW / 2;
+        const cy = gH * 0.56;
+        const radius = Math.min(gW * 0.38, gH * 0.43);
+        const startAng = (150 * Math.PI) / 180;
+        const totalAng = (240 * Math.PI) / 180;
+        const endAng = startAng + totalAng;
+
+        gCtx.lineCap = 'round';
+        gCtx.lineWidth = 13;
+        gCtx.strokeStyle = '#1b263b';
+        gCtx.beginPath();
+        gCtx.arc(cx, cy, radius, startAng, endAng);
+        gCtx.stroke();
+
+        const ratio = Math.min(1, se.gaugeDisplayMbps / Math.max(1, se.gaugeMaxMbps));
+        if (ratio > 0.002) {
+          const grad = gCtx.createLinearGradient(cx - radius, cy, cx + radius, cy);
+          if (se.phase === 'UPLOADING') {
+            grad.addColorStop(0, '#6366f1');
+            grad.addColorStop(1, '#a855f7');
+          } else {
+            grad.addColorStop(0, '#06b6d4');
+            grad.addColorStop(1, '#10b981');
+          }
+          gCtx.strokeStyle = grad;
+          gCtx.shadowColor = se.phase === 'UPLOADING' ? 'rgba(139,92,246,0.55)' : 'rgba(6,182,212,0.55)';
+          gCtx.shadowBlur = 14;
+          gCtx.beginPath();
+          gCtx.arc(cx, cy, radius, startAng, startAng + totalAng * ratio);
+          gCtx.stroke();
+          gCtx.shadowBlur = 0;
+        }
+
+        // Peak marker
+        if (se.down.peak > 0) {
+          const pAng = startAng + totalAng * Math.min(1, se.down.peak / Math.max(1, se.gaugeMaxMbps));
+          gCtx.beginPath();
+          gCtx.arc(cx + Math.cos(pAng) * radius, cy + Math.sin(pAng) * radius, 4.5, 0, Math.PI * 2);
+          gCtx.fillStyle = '#f59e0b';
+          gCtx.fill();
+        }
+
+        // Ticks
+        gCtx.fillStyle = '#64748b';
+        gCtx.font = '600 10px ui-monospace, monospace';
+        gCtx.textAlign = 'center';
+        for (let i = 0; i <= 4; i++) {
+          const f = i / 4;
+          const a = startAng + totalAng * f;
+          const v = convertSpeed(se.gaugeMaxMbps * f);
+          gCtx.fillText(v >= 100 ? Math.round(v) : v.toFixed(0), cx + Math.cos(a) * (radius - 23), cy + Math.sin(a) * (radius - 23) + 3);
+        }
+
+        // Readout
+        gCtx.fillStyle = '#f1f5f9';
+        gCtx.font = '800 30px ui-monospace, monospace';
+        gCtx.fillText(formatSpeed(se.gaugeDisplayMbps), cx, cy + 8);
+
+        gCtx.fillStyle = '#94a3b8';
+        gCtx.font = '600 11.5px ui-monospace, monospace';
+        gCtx.fillText(unitLabel(), cx, cy + 27);
+
+        gCtx.fillStyle = se.phase === 'DOWNLOADING' ? '#06b6d4' : se.phase === 'UPLOADING' ? '#8b5cf6' : '#64748b';
+        gCtx.font = '700 11px ui-monospace, monospace';
+        gCtx.fillText(se.phase, cx, cy + 52);
+      }
+
+      // --- 6C. Continuous Network Speed History Chart (90 Samples) ---
+      function drawSpeedHistoryChart() {
+        sCtx.fillStyle = '#070b13';
+        sCtx.fillRect(0, 0, sW, sH);
+
+        const padL = 46, padR = 16, padT = 16, padB = 24;
+        const plotW = Math.max(40, sW - padL - padR);
+        const plotH = Math.max(40, sH - padT - padB);
+
+        const samples = state.speedEngine.samples;
+        let maxMbps = 10;
+        for (const s of samples) {
+          if (s.downMbps && s.downMbps > maxMbps) maxMbps = s.downMbps;
+          if (s.upMbps && s.upMbps > maxMbps) maxMbps = s.upMbps;
+        }
+        maxMbps *= 1.18;
+
+        sCtx.strokeStyle = 'rgba(31, 43, 66, 0.55)';
+        sCtx.lineWidth = 1;
+        sCtx.font = '600 10px ui-monospace, monospace';
+        sCtx.textAlign = 'right';
+
+        for (let i = 0; i <= 4; i++) {
+          const y = padT + (plotH / 4) * i;
+          sCtx.beginPath();
+          sCtx.moveTo(padL, y + 0.5);
+          sCtx.lineTo(padL + plotW, y + 0.5);
+          sCtx.stroke();
+          const sv = convertSpeed(maxMbps * (1 - i / 4));
+          sCtx.fillStyle = '#64748b';
+          sCtx.fillText(sv >= 100 ? Math.round(sv) : sv.toFixed(1), padL - 6, y + 3);
+        }
+
+        const n = samples.length;
+        if (n === 0) {
+          sCtx.fillStyle = '#475569';
+          sCtx.font = '600 12px -apple-system, sans-serif';
+          sCtx.textAlign = 'center';
+          sCtx.fillText('Measuring network speed...', padL + plotW / 2, padT + plotH / 2);
+          return;
+        }
+
+        const xFor = (i) => padL + (n === 1 ? plotW : (i / (n - 1)) * plotW);
+        const yFor = (m) => padT + plotH - (Math.min(maxMbps, m) / maxMbps) * plotH;
+
+        // Download Curve (Cyan)
+        const dPts = [];
+        for (let i = 0; i < n; i++) {
+          if (samples[i].downMbps !== null) dPts.push({ x: xFor(i), y: yFor(samples[i].downMbps) });
+        }
+        if (dPts.length > 1) {
+          sCtx.beginPath();
+          dPts.forEach((pt, idx) => (idx === 0 ? sCtx.moveTo(pt.x, pt.y) : sCtx.lineTo(pt.x, pt.y)));
+          sCtx.lineTo(dPts[dPts.length - 1].x, padT + plotH);
+          sCtx.lineTo(dPts[0].x, padT + plotH);
+          sCtx.closePath();
+          const grad = sCtx.createLinearGradient(0, padT, 0, padT + plotH);
+          grad.addColorStop(0, 'rgba(6, 182, 212, 0.30)');
+          grad.addColorStop(1, 'rgba(6, 182, 212, 0.01)');
+          sCtx.fillStyle = grad;
+          sCtx.fill();
+
+          sCtx.beginPath();
+          dPts.forEach((pt, idx) => (idx === 0 ? sCtx.moveTo(pt.x, pt.y) : sCtx.lineTo(pt.x, pt.y)));
+          sCtx.strokeStyle = '#06b6d4';
+          sCtx.lineWidth = 2;
+          sCtx.stroke();
+        }
+
+        // Upload Curve (Violet)
+        sCtx.beginPath();
+        let upStarted = false;
+        for (let i = 0; i < n; i++) {
+          if (samples[i].upMbps !== null) {
+            const x = xFor(i), y = yFor(samples[i].upMbps);
+            if (!upStarted) { sCtx.moveTo(x, y); upStarted = true; }
+            else sCtx.lineTo(x, y);
+          }
+        }
+        if (upStarted) {
+          sCtx.strokeStyle = '#8b5cf6';
+          sCtx.lineWidth = 2;
+          sCtx.stroke();
+        }
+
+        // Moving average dashed line (Download)
+        if (state.speedEngine.down.avg !== null) {
+          const ay = yFor(state.speedEngine.down.avg);
+          sCtx.strokeStyle = 'rgba(6, 182, 212, 0.5)';
+          sCtx.setLineDash([4, 4]);
+          sCtx.lineWidth = 1.2;
+          sCtx.beginPath();
+          sCtx.moveTo(padL, ay);
+          sCtx.lineTo(padL + plotW, ay);
+          sCtx.stroke();
+          sCtx.setLineDash([]);
+        }
+
+        // Hover Tooltip
+        const hi = state.speedEngine.hoverIdx;
+        if (hi >= 0 && hi < n) {
+          const s = samples[hi];
+          const hx = xFor(hi);
+          sCtx.strokeStyle = 'rgba(241, 245, 249, 0.35)';
+          sCtx.lineWidth = 1;
+          sCtx.beginPath();
+          sCtx.moveTo(hx, padT);
+          sCtx.lineTo(hx, padT + plotH);
+          sCtx.stroke();
+
+          const boxW = 156, boxH = 58;
+          const bx = hx + 12 + boxW > sW - padR ? hx - boxW - 12 : hx + 12;
+          const by = padT + 6;
+
+          sCtx.fillStyle = 'rgba(11, 15, 25, 0.94)';
+          sCtx.strokeStyle = '#334566';
+          sCtx.fillRect(bx, by, boxW, boxH);
+          sCtx.strokeRect(bx, by, boxW, boxH);
+
+          sCtx.fillStyle = '#e2e8f0';
+          sCtx.font = '600 10.5px ui-monospace, monospace';
+          sCtx.textAlign = 'left';
+          sCtx.fillText(`Time: ${s.timeStr}`, bx + 8, by + 16);
+          sCtx.fillText(`Down: ${s.downMbps !== null ? formatSpeed(s.downMbps) + ' ' + unitLabel() : '--'}`, bx + 8, by + 32);
+          sCtx.fillText(`Up:   ${s.upMbps !== null ? formatSpeed(s.upMbps) + ' ' + unitLabel() : '--'}`, bx + 8, by + 48);
+        }
+      }
+
+      // Pointer hover handlers for both charts
+      els.pingCanvas.addEventListener('pointermove', (e) => {
+        const rect = els.pingCanvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const plotW = Math.max(40, pW - 60);
+        const n = state.pingEngine.samples.length;
+        if (n === 0 || x < 44 || x > 44 + plotW) { state.pingEngine.hoverIdx = -1; return; }
+        state.pingEngine.hoverIdx = Math.max(0, Math.min(n - 1, Math.round(((x - 44) / plotW) * (n - 1))));
+      });
+      els.pingCanvas.addEventListener('pointerleave', () => { state.pingEngine.hoverIdx = -1; });
+
+      els.speedCanvas.addEventListener('pointermove', (e) => {
+        const rect = els.speedCanvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const plotW = Math.max(40, sW - 62);
+        const n = state.speedEngine.samples.length;
+        if (n === 0 || x < 46 || x > 46 + plotW) { state.speedEngine.hoverIdx = -1; return; }
+        state.speedEngine.hoverIdx = Math.max(0, Math.min(n - 1, Math.round(((x - 46) / plotW) * (n - 1))));
+      });
+      els.speedCanvas.addEventListener('pointerleave', () => { state.speedEngine.hoverIdx = -1; });
+
+      // 60fps Master Render Loop
+      function renderLoop(now) {
+        drawGooglePingChart();
+        drawGauge();
+        drawSpeedHistoryChart();
+
+        // Update speed cycle countdown
+        const se = state.speedEngine;
+        if (se.running && se.phase === 'IDLE' && se.nextCycleAt > now) {
+          els.speedCycleHint.textContent = `Next test in ${((se.nextCycleAt - now) / 1000).toFixed(1)}s`;
+        } else if (se.running) {
+          els.speedCycleHint.textContent = se.phase;
+        }
+
+        // Update session uptime clock
+        const upSec = Math.floor((Date.now() - state.sessionStart) / 1000);
+        const hh = String(Math.floor(upSec / 3600)).padStart(2, '0');
+        const mm = String(Math.floor((upSec % 3600) / 60)).padStart(2, '0');
+        const ss = String(upSec % 60).padStart(2, '0');
+        els.metaUptime.textContent = `${hh}:${mm}:${ss}`;
+
+        requestAnimationFrame(renderLoop);
+      }
+
+      /* ==========================================================================
+         7. UI EVENT BINDINGS, EXPORT & RESET
+         ========================================================================== */
+      els.btnMasterToggle.addEventListener('click', () => {
+        const anyRunning = state.pingEngine.running || state.speedEngine.running;
+        if (anyRunning) {
+          stopPingEngine();
+          stopSpeedEngine();
+          addLog('Paused both Google Ping and Speed Monitor.', 'warn', 'sys');
+        } else {
+          startPingEngine();
+          if (state.speedEngine.mode !== 'paused') startSpeedEngine();
+          addLog('Resumed continuous monitoring.', 'info', 'sys');
+        }
+      });
+
+      els.btnPingToggle.addEventListener('click', () => {
+        if (state.pingEngine.running) stopPingEngine();
+        else startPingEngine();
+      });
+
+      els.btnSpeedToggle.addEventListener('click', () => {
+        if (state.speedEngine.running) stopSpeedEngine();
+        else startSpeedEngine();
+      });
+
+      function setDemoMode(enabled) {
+        state.demoMode = enabled;
+        els.btnDemoToggle.textContent = enabled ? 'Demo: ON' : 'Demo: OFF';
+        els.btnDemoToggle.classList.toggle('btn-amber', enabled);
+        if (enabled) els.sandboxBanner.classList.remove('visible');
+        updateMetaConnection();
+        syncMasterButton();
+        addLog(enabled ? 'Demo Simulation Mode enabled.' : 'Switched back to Live Network Mode.', 'warn', 'sys');
+      }
+
+      els.btnDemoToggle.addEventListener('click', () => setDemoMode(!state.demoMode));
+      els.btnBannerDemo.addEventListener('click', () => setDemoMode(true));
+
+      els.btnBeepToggle.addEventListener('click', () => {
+        state.beepEnabled = !state.beepEnabled;
+        els.btnBeepToggle.textContent = state.beepEnabled ? '🔔 Alert Beep: ON' : '🔕 Alert Beep: OFF';
+        els.btnBeepToggle.classList.toggle('btn-amber', state.beepEnabled);
+        if (state.beepEnabled) playAlertBeep(false);
+      });
+
+      els.selGoogleEp.addEventListener('change', (e) => {
+        state.pingEngine.url = e.target.value;
+        addLog(`Google Ping endpoint changed to ${e.target.options[e.target.selectedIndex].text}`, 'info', 'ping');
+      });
+      els.selPingInterval.addEventListener('change', (e) => { state.pingEngine.intervalMs = Number(e.target.value); });
+      els.selPingTimeout.addEventListener('change', (e) => { state.pingEngine.timeoutMs = Number(e.target.value); });
+
+      els.selSpeedMode.addEventListener('change', (e) => {
+        state.speedEngine.mode = e.target.value;
+        if (state.speedEngine.mode === 'paused') stopSpeedEngine();
+        else if (!state.speedEngine.running) startSpeedEngine();
+      });
+      els.selCycleDelay.addEventListener('change', (e) => { state.speedEngine.cycleDelaySec = Number(e.target.value); });
+      els.selPayload.addEventListener('change', (e) => { state.speedEngine.payloadSetting = e.target.value; });
+      els.selDataCap.addEventListener('change', (e) => {
+        state.speedEngine.dataCapMB = Number(e.target.value);
+        addBytesUsed(0);
+      });
+
+      els.unitGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
+        state.speedEngine.unit = btn.dataset.unit;
+        els.unitGroup.querySelectorAll('.pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        updateSpeedUI();
+      });
+
+      els.logFilterGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
+        state.logFilter = btn.dataset.filter;
+        els.logFilterGroup.querySelectorAll('.pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        renderLogs();
+      });
+
+      els.btnClearLog.addEventListener('click', () => {
+        state.logs.length = 0;
+        renderLogs();
+      });
+
+      els.btnResetAll.addEventListener('click', () => {
+        state.sessionStart = Date.now();
+        const pe = state.pingEngine;
+        pe.sent = 0; pe.success = 0; pe.dropped = 0; pe.liveMs = null;
+        pe.minMs = Infinity; pe.maxMs = 0; pe.avgMs = null; pe.jitterMs = 0;
+        pe.idleSum = 0; pe.idleCount = 0; pe.loadedSum = 0; pe.loadedCount = 0;
+        pe.values.length = 0; pe.samples.length = 0;
+
+        const se = state.speedEngine;
+        se.totalBytesUsed = 0;
+        se.down = { curr: null, avg: null, peak: 0, values: [] };
+        se.up = { curr: null, avg: null, peak: 0, values: [] };
+        se.samples.length = 0;
+
+        addBytesUsed(0);
+        updateGooglePingUI();
+        updateSpeedUI();
+        addLog('All session metrics and charts reset.', 'info', 'sys');
+      });
+
+      els.btnExportCsv.addEventListener('click', () => {
+        const rows = ['Type,Timestamp,Value1,Value2,Status'];
+        for (const p of state.pingEngine.samples) {
+          rows.push(`GOOGLE_PING,${new Date(p.ts).toISOString()},${p.ms !== null ? p.ms.toFixed(1) : ''},${p.loaded ? 'Loaded' : 'Idle'},${p.dropped ? 'TIMEOUT' : 'OK'}`);
+        }
+        for (const s of state.speedEngine.samples) {
+          rows.push(`SPEED,${new Date(s.ts).toISOString()},${s.downMbps !== null ? s.downMbps.toFixed(2) : ''},${s.upMbps !== null ? s.upMbps.toFixed(2) : ''},OK`);
+        }
+        const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `network_google_ping_${Date.now()}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        addLog('Exported Google Ping & Speed history to CSV.', 'ok', 'sys');
+      });
+
+      els.btnCopyReport.addEventListener('click', () => {
+        const pe = state.pingEngine;
+        const se = state.speedEngine;
+        const loss = pe.sent > 0 ? ((pe.dropped / pe.sent) * 100).toFixed(1) : '0.0';
+        const report = [
+          '=== Continuous Network Speed & Google Ping Report ===',
+          `Google Endpoint: ${pe.url}`,
+          `Google Ping: Live ${pe.liveMs !== null ? pe.liveMs.toFixed(1) : '--'}ms | Avg ${pe.avgMs !== null ? pe.avgMs.toFixed(1) : '--'}ms | Jitter ${pe.jitterMs.toFixed(1)}ms | Loss ${loss}%`,
+          `Download (${unitLabel()}): Curr ${formatSpeed(se.down.curr)} | Avg ${formatSpeed(se.down.avg)} | Peak ${formatSpeed(se.down.peak)}`,
+          `Upload (${unitLabel()}): Curr ${formatSpeed(se.up.curr)} | Avg ${formatSpeed(se.up.avg)} | Peak ${formatSpeed(se.up.peak)}`,
+          `Session Data Used: ${(se.totalBytesUsed / (1024 * 1024)).toFixed(2)} MB`
+        ].join('\n');
+
+        const ta = document.createElement('textarea');
+        ta.value = report;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          const orig = els.btnCopyReport.textContent;
+          els.btnCopyReport.textContent = '✓ Copied!';
+          setTimeout(() => { els.btnCopyReport.textContent = orig; }, 1600);
+          addLog('Diagnostic report copied to clipboard.', 'ok', 'sys');
+        } catch (_) {
+          addLog('Clipboard copy blocked by browser.', 'err', 'sys');
+        }
+        document.body.removeChild(ta);
+      });
+
+      window.addEventListener('online', () => {
+        state.online = true;
+        addLog('Network restored (ONLINE).', 'ok', 'sys');
+        syncMasterButton();
+        updateMetaConnection();
+      });
+
+      window.addEventListener('offline', () => {
+        state.online = false;
+        addLog('Network disconnected (OFFLINE).', 'err', 'sys');
+        syncMasterButton();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          els.btnMasterToggle.click();
+        }
+      });
+
+      /* ==========================================================================
+         8. BOOTSTRAP (AUTO-START BOTH SMOOTHLY AFTER 400ms)
+         ========================================================================== */
+      updateMetaConnection();
+      addBytesUsed(0);
+      addLog('Monitor initialized. Auto-starting Google Ping & Speed Monitor with 500 MB Data Cap Guard...', 'info', 'sys');
+      requestAnimationFrame(renderLoop);
+
+      setTimeout(() => {
+        startPingEngine();
+        startSpeedEngine();
+      }, 400);
+    })();
+  </script>
+</body>
+</html>

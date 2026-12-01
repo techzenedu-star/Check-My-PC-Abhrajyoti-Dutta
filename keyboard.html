@@ -1,0 +1,1679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keyboard Checker &amp; Diagnostic Suite</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⌨️</text></svg>">
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & RESET
+       ========================================================================== */
+    :root {
+      --bg-base: #0b0f19;
+      --bg-panel: #131a2a;
+      --bg-panel-alt: #182135;
+      --bg-input: #0e1422;
+      --border-subtle: #232f46;
+      --border-bright: #334566;
+
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --cyan: #06b6d4;
+      --cyan-bright: #22d3ee;
+      --cyan-glow: rgba(6, 182, 212, 0.45);
+      --emerald: #10b981;
+      --emerald-glow: rgba(16, 185, 129, 0.3);
+      --amber: #f59e0b;
+      --amber-glow: rgba(245, 158, 11, 0.35);
+      --rose: #f43f5e;
+      --rose-glow: rgba(244, 63, 94, 0.4);
+
+      --key-bg: #1a2438;
+      --key-bg-top: #202c44;
+      --key-border: #2e3e5c;
+      --key-shadow: #090d16;
+
+      --radius-sm: 6px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.45;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+      font-family: var(--font-mono);
+    }
+
+    /* ==========================================================================
+       APP SHELL & TOPBAR
+       ========================================================================== */
+    .app-shell {
+      max-width: 1460px;
+      margin: 0 auto;
+      padding: 14px 18px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.2), rgba(16, 185, 129, 0.2));
+      border: 1px solid rgba(6, 182, 212, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--cyan-bright);
+      box-shadow: 0 0 14px var(--cyan-glow);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 1.02rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+
+    .seg-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .seg-btn.active {
+      background: rgba(6, 182, 212, 0.18);
+      color: var(--cyan-bright);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-bright);
+      background: var(--bg-panel-alt);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, transform 0.08s ease;
+    }
+
+    .btn:hover {
+      background: #1f2b45;
+      border-color: var(--cyan);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-toggle.on {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.55);
+      color: #6ee7b7;
+    }
+
+    .btn-toggle .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .btn-toggle.on .dot {
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald-glow);
+    }
+
+    .btn-danger {
+      border-color: rgba(244, 63, 94, 0.45);
+      color: #fda4af;
+      background: rgba(244, 63, 94, 0.1);
+    }
+
+    .btn-danger:hover {
+      background: rgba(244, 63, 94, 0.22);
+      border-color: var(--rose);
+      box-shadow: 0 0 12px var(--rose-glow);
+    }
+
+    /* ==========================================================================
+       TELEMETRY DASHBOARD ROW (4 CARDS)
+       ========================================================================== */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 1120px) {
+      .telemetry-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 620px) {
+      .telemetry-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 13px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .accent-bar {
+      width: 3px;
+      height: 13px;
+      border-radius: 2px;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan-glow);
+    }
+
+    /* Last Key Inspector */
+    .inspector-body {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .big-key-badge {
+      min-width: 66px;
+      height: 58px;
+      padding: 0 10px;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #1e2942 0%, #111827 100%);
+      border: 1px solid rgba(6, 182, 212, 0.55);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 16px rgba(6, 182, 212, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: var(--cyan-bright);
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 115px;
+    }
+
+    .inspector-meta {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 2px 10px;
+      font-size: 0.74rem;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .meta-k {
+      color: var(--text-muted);
+    }
+
+    .meta-v {
+      color: var(--text-primary);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* NKRO & Ghosting Card */
+    .nkro-metrics {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .metric-big {
+      font-size: 1.55rem;
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--cyan-bright);
+    }
+
+    .metric-sub {
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+    }
+
+    .held-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      min-height: 26px;
+      align-items: center;
+    }
+
+    .held-pill {
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(6, 182, 212, 0.16);
+      border: 1px solid rgba(6, 182, 212, 0.5);
+      color: var(--cyan-bright);
+      font-size: 0.69rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+    }
+
+    .held-empty {
+      font-size: 0.73rem;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    /* Switch Chatter Card */
+    .chatter-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .chatter-count {
+      font-size: 1.55rem;
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--emerald);
+    }
+
+    .chatter-count.has-fault {
+      color: var(--rose);
+      text-shadow: 0 0 12px var(--rose-glow);
+    }
+
+    .chatter-detail {
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+    }
+
+    /* Progress Card */
+    .progress-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .progress-bar-track {
+      width: 100%;
+      height: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--emerald));
+      border-radius: 999px;
+      transition: width 0.15s ease;
+    }
+
+    .progress-stats {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.73rem;
+      color: var(--text-secondary);
+    }
+
+    /* ==========================================================================
+       INTERACTIVE 104-KEY / TKL VISUAL KEYBOARD
+       ========================================================================== */
+    .keyboard-card {
+      padding: 14px 16px 16px;
+      gap: 12px;
+    }
+
+    .keyboard-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .led-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      padding: 5px 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+    }
+
+    .led-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      transition: color 0.12s ease;
+    }
+
+    .led-light {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #1e293b;
+      border: 1px solid #334155;
+      transition: background 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .led-item.on {
+      color: var(--text-primary);
+    }
+
+    .led-item.on .led-light {
+      background: var(--emerald);
+      border-color: #6ee7b7;
+      box-shadow: 0 0 10px var(--emerald);
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+    }
+
+    /* Keyboard Chassis */
+    .keyboard-chassis {
+      background: linear-gradient(180deg, #0d1320 0%, #090d16 100%);
+      border: 1px solid var(--border-bright);
+      border-radius: 14px;
+      padding: clamp(8px, 1.2vw, 14px);
+      box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65);
+      display: grid;
+      grid-template-columns: 15fr 3fr 4fr;
+      gap: clamp(8px, 1.1vw, 14px);
+      width: 100%;
+    }
+
+    .keyboard-chassis.tkl {
+      grid-template-columns: 15fr 3fr;
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    .keyboard-chassis.tkl .kb-numpad {
+      display: none;
+    }
+
+    /* Blocks */
+    .kb-main {
+      display: flex;
+      flex-direction: column;
+      gap: clamp(4px, 0.5vw, 6px);
+    }
+
+    .kb-row {
+      display: grid;
+      grid-template-columns: repeat(60, minmax(0, 1fr));
+      gap: clamp(3px, 0.4vw, 5px);
+    }
+
+    .kb-row.fn-row {
+      margin-bottom: clamp(4px, 0.5vw, 7px);
+    }
+
+    .kb-nav {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: auto repeat(5, 1fr);
+      gap: clamp(3px, 0.4vw, 5px);
+    }
+
+    .kb-nav-fn-spacer {
+      margin-bottom: clamp(4px, 0.5vw, 7px);
+    }
+
+    .kb-numpad {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-rows: auto repeat(5, 1fr);
+      gap: clamp(3px, 0.4vw, 5px);
+    }
+
+    .numpad-header-spacer {
+      grid-column: span 4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.66rem;
+      font-family: var(--font-mono);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      background: rgba(19, 26, 42, 0.6);
+      border: 1px solid rgba(35, 47, 70, 0.7);
+      border-radius: var(--radius-sm);
+      margin-bottom: clamp(4px, 0.5vw, 7px);
+      min-height: clamp(28px, 3vw, 40px);
+    }
+
+    /* Individual Keycap */
+    .key {
+      position: relative;
+      height: clamp(34px, 3.5vw, 46px);
+      background: linear-gradient(180deg, var(--key-bg-top) 0%, var(--key-bg) 100%);
+      border: 1px solid var(--key-border);
+      border-bottom: 3px solid var(--key-shadow);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: clamp(0.58rem, 0.78vw, 0.76rem);
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2px;
+      text-align: center;
+      line-height: 1.1;
+      overflow: hidden;
+      will-change: transform, background, border-color, box-shadow;
+      transition: transform 0.04s ease, background 0.06s ease, border-color 0.06s ease, box-shadow 0.06s ease;
+    }
+
+    .key.tall {
+      height: 100%;
+    }
+
+    .key-sub {
+      font-size: 0.75em;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .key-main {
+      white-space: nowrap;
+    }
+
+    /* Tested State */
+    .key.tested {
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.22) 0%, rgba(16, 185, 129, 0.12) 100%);
+      border-color: rgba(16, 185, 129, 0.6);
+      color: #d1fae5;
+    }
+
+    .key.tested::after {
+      content: "";
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 6px var(--emerald);
+    }
+
+    /* Chatter Warning State */
+    .key.chatter {
+      border-color: var(--rose) !important;
+      box-shadow: inset 0 0 0 1px rgba(244, 63, 94, 0.65), 0 0 10px var(--rose-glow);
+    }
+
+    .key.chatter::after {
+      background: var(--rose);
+      box-shadow: 0 0 6px var(--rose);
+    }
+
+    /* Active (Currently Pressed) State */
+    .key.active {
+      background: linear-gradient(180deg, rgba(6, 182, 212, 0.55) 0%, rgba(6, 182, 212, 0.35) 100%) !important;
+      border-color: var(--cyan-bright) !important;
+      border-bottom-width: 1px;
+      color: #ffffff !important;
+      transform: translateY(2px);
+      box-shadow: 0 0 16px var(--cyan-glow), inset 0 0 8px rgba(34, 211, 238, 0.35) !important;
+      z-index: 2;
+    }
+
+    .key-spacer {
+      pointer-events: none;
+    }
+
+    /* ==========================================================================
+       LIVE TYPED OUTPUT RIBBON
+       ========================================================================== */
+    .typed-ribbon {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 14px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+    }
+
+    .typed-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .typed-stream {
+      flex: 1;
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      color: var(--cyan-bright);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      min-height: 32px;
+      white-space: pre;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: flex;
+      align-items: center;
+    }
+
+    .typed-placeholder {
+      color: var(--text-muted);
+      font-style: italic;
+      font-size: 0.78rem;
+      font-family: var(--font-sans);
+    }
+
+    /* ==========================================================================
+       LIVE KEY EVENT LOG TABLE
+       ========================================================================== */
+    .log-card {
+      padding: 12px 16px;
+      gap: 8px;
+    }
+
+    .log-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      max-height: 230px;
+      overflow-y: auto;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+    }
+
+    .log-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      text-align: left;
+    }
+
+    .log-table th {
+      position: sticky;
+      top: 0;
+      background: var(--bg-panel-alt);
+      color: var(--text-secondary);
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 0.68rem;
+      letter-spacing: 0.05em;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .log-table td {
+      padding: 5px 10px;
+      border-bottom: 1px solid rgba(35, 47, 70, 0.45);
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .log-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 0.67rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .badge-down { background: rgba(6, 182, 212, 0.16); color: var(--cyan-bright); }
+    .badge-up { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
+    .badge-repeat { background: rgba(148, 163, 184, 0.15); color: var(--text-secondary); }
+    .badge-ok { background: rgba(16, 185, 129, 0.14); color: var(--emerald); }
+    .badge-chatter { background: rgba(244, 63, 94, 0.22); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.5); }
+      .topbar .brand { margin-right: auto; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ====================================================================
+         TOP HEADER & CONTROLS
+         ==================================================================== -->
+    <header class="topbar">
+      <a href="index.html" style="flex:none;padding:6px 12px;border:1px solid rgba(148,163,184,.35);border-radius:8px;color:#e2e8f0;text-decoration:none;font:600 13px system-ui,sans-serif">← All Tools</a>
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+            <line x1="6" y1="9" x2="6" y2="9"></line>
+            <line x1="10" y1="9" x2="10" y2="9"></line>
+            <line x1="14" y1="9" x2="14" y2="9"></line>
+            <line x1="18" y1="9" x2="18" y2="9"></line>
+            <line x1="6" y1="13" x2="6" y2="13"></line>
+            <line x1="18" y1="13" x2="18" y2="13"></line>
+            <line x1="9" y1="15" x2="15" y2="15"></line>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Keyboard Checker &amp; Diagnostic Suite</div>
+          <div class="brand-sub">104-Key ANSI / TKL • NKRO Ghosting Tester • Switch Chatter Fault Detector</div>
+        </div>
+      </div>
+
+      <div class="controls-bar">
+        <!-- Layout Switcher -->
+        <div class="segmented" role="group" aria-label="Keyboard Layout">
+          <button id="btnLayoutFull" class="seg-btn active" type="button">Full (104)</button>
+          <button id="btnLayoutTkl" class="seg-btn" type="button">TKL (87)</button>
+        </div>
+
+        <!-- OS Labels Switcher -->
+        <div class="segmented" role="group" aria-label="OS Key Labels">
+          <button id="btnOsWin" class="seg-btn active" type="button">Windows</button>
+          <button id="btnOsMac" class="seg-btn" type="button">macOS</button>
+        </div>
+
+        <!-- Lock Browser Shortcuts Toggle -->
+        <button id="btnLockShortcuts" class="btn btn-toggle on" type="button" title="Prevents Tab, Space, Arrows, F1-F12, and browser shortcuts">
+          <span class="dot"></span>
+          <span>Lock Shortcuts</span>
+        </button>
+
+        <!-- Tactile Sound Toggle -->
+        <button id="btnSound" class="btn btn-toggle" type="button" title="Synthesized Web Audio mechanical click">
+          <span class="dot"></span>
+          <span>Tactile Sound</span>
+        </button>
+
+        <!-- Reset All -->
+        <button id="btnResetAll" class="btn btn-danger" type="button">
+          ↺ Reset All
+        </button>
+      </div>
+    </header>
+
+    <!-- ====================================================================
+         LIVE TELEMETRY & DIAGNOSTIC DASHBOARD
+         ==================================================================== -->
+    <section class="telemetry-grid" aria-label="Live Telemetry Dashboard">
+      <!-- 1. Last Key Inspector -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><span class="accent-bar"></span>Last Key Inspector</h2>
+        </div>
+        <div class="inspector-body">
+          <div id="inspBadge" class="big-key-badge">--</div>
+          <div class="inspector-meta tabular">
+            <span class="meta-k">code:</span><span id="inspCode" class="meta-v">--</span>
+            <span class="meta-k">key:</span><span id="inspKey" class="meta-v">--</span>
+            <span class="meta-k">keyCode:</span><span id="inspKeyCode" class="meta-v">--</span>
+            <span class="meta-k">location:</span><span id="inspLoc" class="meta-v">--</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. NKRO & Ghosting Tester -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><span class="accent-bar" style="background: var(--emerald); box-shadow: 0 0 8px var(--emerald-glow);"></span>NKRO &amp; Ghosting</h2>
+          <span class="metric-sub tabular">Peak: <strong id="nkroPeak" style="color: var(--emerald);">0</strong></span>
+        </div>
+        <div class="nkro-metrics">
+          <span id="nkroCurrent" class="metric-big tabular">0</span>
+          <span class="metric-sub">simultaneous keys held</span>
+        </div>
+        <div id="heldPills" class="held-pills">
+          <span class="held-empty">Press multiple keys together...</span>
+        </div>
+      </div>
+
+      <!-- 3. Switch Chatter / Double-Tap Fault Detector -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><span class="accent-bar" style="background: var(--rose); box-shadow: 0 0 8px var(--rose-glow);"></span>Switch Chatter</h2>
+          <div class="segmented" role="group" aria-label="Chatter Threshold">
+            <button class="seg-btn chatter-th-btn" data-ms="30" type="button">30ms</button>
+            <button class="seg-btn chatter-th-btn active" data-ms="50" type="button">50ms</button>
+            <button class="seg-btn chatter-th-btn" data-ms="80" type="button">80ms</button>
+          </div>
+        </div>
+        <div class="chatter-top">
+          <span id="chatterCount" class="chatter-count tabular">0</span>
+          <span class="metric-sub">bounce faults detected</span>
+        </div>
+        <div class="chatter-detail tabular">
+          <span>Last re-press:</span>
+          <strong id="chatterLastMs" style="color: var(--text-primary);">-- ms</strong>
+        </div>
+      </div>
+
+      <!-- 4. Key Testing Progress -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><span class="accent-bar" style="background: var(--amber); box-shadow: 0 0 8px var(--amber-glow);"></span>Testing Progress</h2>
+          <span id="progPercent" class="metric-sub tabular" style="color: var(--cyan-bright); font-weight: 700;">0%</span>
+        </div>
+        <div class="progress-top">
+          <span id="progCount" class="metric-big tabular" style="color: var(--text-primary); font-size: 1.35rem;">0 / 104</span>
+          <span class="metric-sub">keys verified</span>
+        </div>
+        <div class="progress-bar-track">
+          <div id="progBarFill" class="progress-bar-fill"></div>
+        </div>
+        <div class="progress-stats tabular">
+          <span>Keystrokes: <strong id="statTotalPresses" style="color: var(--text-primary);">0</strong></span>
+          <span>Last Hold: <strong id="statLastHold" style="color: var(--text-primary);">-- ms</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         INTERACTIVE FULL-SIZE / TKL VISUAL KEYBOARD
+         ==================================================================== -->
+    <section class="card keyboard-card" aria-label="Interactive Visual Keyboard">
+      <div class="keyboard-header">
+        <!-- Live Hardware LED Indicators -->
+        <div class="led-bar" aria-label="Keyboard Lock Indicators">
+          <div id="ledCaps" class="led-item"><span class="led-light"></span>Caps</div>
+          <div id="ledNum" class="led-item"><span class="led-light"></span>Num</div>
+          <div id="ledScroll" class="led-item"><span class="led-light"></span>Scroll</div>
+        </div>
+
+        <!-- Visual State Legend -->
+        <div class="legend">
+          <span class="legend-item"><span class="legend-swatch" style="background: var(--cyan-bright); box-shadow: 0 0 6px var(--cyan);"></span>Active</span>
+          <span class="legend-item"><span class="legend-swatch" style="background: var(--emerald);"></span>Tested</span>
+          <span class="legend-item"><span class="legend-swatch" style="background: var(--rose);"></span>Chatter Fault</span>
+        </div>
+      </div>
+
+      <!-- Keyboard Chassis (Populated once on init for O(1) Map lookup) -->
+      <div id="keyboardChassis" class="keyboard-chassis">
+        <div id="kbMain" class="kb-main"></div>
+        <div id="kbNav" class="kb-nav"></div>
+        <div id="kbNumpad" class="kb-numpad"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         LIVE TYPED OUTPUT RIBBON
+         ==================================================================== -->
+    <section class="typed-ribbon" aria-label="Live Typed Output">
+      <span class="typed-label">Live Typed Output</span>
+      <div id="typedStream" class="typed-stream">
+        <span class="typed-placeholder">Start typing on your keyboard to verify character output alongside scan codes...</span>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         LIVE KEY EVENT LOG
+         ==================================================================== -->
+    <section class="card log-card" aria-label="Live Key Event Log">
+      <div class="card-header">
+        <h2 class="card-title"><span class="accent-bar" style="background: var(--cyan);"></span>Live Key Event Log</h2>
+        <span class="metric-sub">Latest 18 hardware events</span>
+      </div>
+      <div class="log-table-wrap">
+        <table class="log-table">
+          <thead>
+            <tr>
+              <th>Event</th>
+              <th>Key</th>
+              <th>Code</th>
+              <th>Hold / Δt</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="eventLogBody">
+            <tr>
+              <td colspan="5" style="color: var(--text-muted); font-style: italic; font-family: var(--font-sans);">
+                Waiting for keyboard input...
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ==========================================================================
+         1. KEYBOARD LAYOUT DEFINITIONS (104-KEY ANSI)
+         ========================================================================== */
+      // Main block uses a 60-column grid (1u = 4 cols)
+      const MAIN_ROWS = [
+        // Row 0: Function Row
+        [
+          { code: 'Escape', label: 'Esc', span: 4 },
+          { spacer: true, span: 4 },
+          { code: 'F1', label: 'F1', span: 4 },
+          { code: 'F2', label: 'F2', span: 4 },
+          { code: 'F3', label: 'F3', span: 4 },
+          { code: 'F4', label: 'F4', span: 4 },
+          { spacer: true, span: 2 },
+          { code: 'F5', label: 'F5', span: 4 },
+          { code: 'F6', label: 'F6', span: 4 },
+          { code: 'F7', label: 'F7', span: 4 },
+          { code: 'F8', label: 'F8', span: 4 },
+          { spacer: true, span: 2 },
+          { code: 'F9', label: 'F9', span: 4 },
+          { code: 'F10', label: 'F10', span: 4 },
+          { code: 'F11', label: 'F11', span: 4 },
+          { code: 'F12', label: 'F12', span: 4 }
+        ],
+        // Row 1: Number Row
+        [
+          { code: 'Backquote', label: '`', sub: '~', span: 4 },
+          { code: 'Digit1', label: '1', sub: '!', span: 4 },
+          { code: 'Digit2', label: '2', sub: '@', span: 4 },
+          { code: 'Digit3', label: '3', sub: '#', span: 4 },
+          { code: 'Digit4', label: '4', sub: '$', span: 4 },
+          { code: 'Digit5', label: '5', sub: '%', span: 4 },
+          { code: 'Digit6', label: '6', sub: '^', span: 4 },
+          { code: 'Digit7', label: '7', sub: '&', span: 4 },
+          { code: 'Digit8', label: '8', sub: '*', span: 4 },
+          { code: 'Digit9', label: '9', sub: '(', span: 4 },
+          { code: 'Digit0', label: '0', sub: ')', span: 4 },
+          { code: 'Minus', label: '-', sub: '_', span: 4 },
+          { code: 'Equal', label: '=', sub: '+', span: 4 },
+          { code: 'Backspace', label: 'Backspace', span: 8 }
+        ],
+        // Row 2: QWERTY
+        [
+          { code: 'Tab', label: 'Tab', span: 6 },
+          { code: 'KeyQ', label: 'Q', span: 4 },
+          { code: 'KeyW', label: 'W', span: 4 },
+          { code: 'KeyE', label: 'E', span: 4 },
+          { code: 'KeyR', label: 'R', span: 4 },
+          { code: 'KeyT', label: 'T', span: 4 },
+          { code: 'KeyY', label: 'Y', span: 4 },
+          { code: 'KeyU', label: 'U', span: 4 },
+          { code: 'KeyI', label: 'I', span: 4 },
+          { code: 'KeyO', label: 'O', span: 4 },
+          { code: 'KeyP', label: 'P', span: 4 },
+          { code: 'BracketLeft', label: '[', sub: '{', span: 4 },
+          { code: 'BracketRight', label: ']', sub: '}', span: 4 },
+          { code: 'Backslash', label: '\\', sub: '|', span: 6 }
+        ],
+        // Row 3: ASDF
+        [
+          { code: 'CapsLock', label: 'Caps', span: 7 },
+          { code: 'KeyA', label: 'A', span: 4 },
+          { code: 'KeyS', label: 'S', span: 4 },
+          { code: 'KeyD', label: 'D', span: 4 },
+          { code: 'KeyF', label: 'F', span: 4 },
+          { code: 'KeyG', label: 'G', span: 4 },
+          { code: 'KeyH', label: 'H', span: 4 },
+          { code: 'KeyJ', label: 'J', span: 4 },
+          { code: 'KeyK', label: 'K', span: 4 },
+          { code: 'KeyL', label: 'L', span: 4 },
+          { code: 'Semicolon', label: ';', sub: ':', span: 4 },
+          { code: 'Quote', label: "'", sub: '"', span: 4 },
+          { code: 'Enter', label: 'Enter', span: 9 }
+        ],
+        // Row 4: ZXCV
+        [
+          { code: 'ShiftLeft', label: 'Shift', span: 9 },
+          { code: 'KeyZ', label: 'Z', span: 4 },
+          { code: 'KeyX', label: 'X', span: 4 },
+          { code: 'KeyC', label: 'C', span: 4 },
+          { code: 'KeyV', label: 'V', span: 4 },
+          { code: 'KeyB', label: 'B', span: 4 },
+          { code: 'KeyN', label: 'N', span: 4 },
+          { code: 'KeyM', label: 'M', span: 4 },
+          { code: 'Comma', label: ',', sub: '<', span: 4 },
+          { code: 'Period', label: '.', sub: '>', span: 4 },
+          { code: 'Slash', label: '/', sub: '?', span: 4 },
+          { code: 'ShiftRight', label: 'Shift', span: 11 }
+        ],
+        // Row 5: Bottom Modifiers
+        [
+          { code: 'ControlLeft', label: 'Ctrl', span: 5 },
+          { code: 'MetaLeft', label: 'Win', macLabel: '⌘ Cmd', span: 5 },
+          { code: 'AltLeft', label: 'Alt', macLabel: '⌥ Opt', span: 5 },
+          { code: 'Space', label: 'Space', span: 25 },
+          { code: 'AltRight', label: 'Alt', macLabel: '⌥ Opt', span: 5 },
+          { code: 'MetaRight', label: 'Win', macLabel: '⌘ Cmd', span: 5 },
+          { code: 'ContextMenu', label: 'Menu', span: 5 },
+          { code: 'ControlRight', label: 'Ctrl', span: 5 }
+        ]
+      ];
+
+      // Navigation Cluster (3 columns x 6 rows)
+      const NAV_KEYS = [
+        { code: 'PrintScreen', label: 'PrtSc', fnRow: true },
+        { code: 'ScrollLock', label: 'ScrLk', fnRow: true },
+        { code: 'Pause', label: 'Pause', fnRow: true },
+
+        { code: 'Insert', label: 'Ins' },
+        { code: 'Home', label: 'Home' },
+        { code: 'PageUp', label: 'PgUp' },
+
+        { code: 'Delete', label: 'Del' },
+        { code: 'End', label: 'End' },
+        { code: 'PageDown', label: 'PgDn' },
+
+        { spacer: true }, { spacer: true }, { spacer: true },
+
+        { spacer: true },
+        { code: 'ArrowUp', label: '↑' },
+        { spacer: true },
+
+        { code: 'ArrowLeft', label: '←' },
+        { code: 'ArrowDown', label: '↓' },
+        { code: 'ArrowRight', label: '→' }
+      ];
+
+      // Numpad Cluster (4 columns x 5 key rows + header)
+      const NUMPAD_KEYS = [
+        { code: 'NumLock', label: 'Num' },
+        { code: 'NumpadDivide', label: '/' },
+        { code: 'NumpadMultiply', label: '*' },
+        { code: 'NumpadSubtract', label: '-' },
+
+        { code: 'Numpad7', label: '7' },
+        { code: 'Numpad8', label: '8' },
+        { code: 'Numpad9', label: '9' },
+        { code: 'NumpadAdd', label: '+', rowSpan: 2 },
+
+        { code: 'Numpad4', label: '4' },
+        { code: 'Numpad5', label: '5' },
+        { code: 'Numpad6', label: '6' },
+
+        { code: 'Numpad1', label: '1' },
+        { code: 'Numpad2', label: '2' },
+        { code: 'Numpad3', label: '3' },
+        { code: 'NumpadEnter', label: 'Ent', rowSpan: 2 },
+
+        { code: 'Numpad0', label: '0', colSpan: 2 },
+        { code: 'NumpadDecimal', label: '.' }
+      ];
+
+      const NUMPAD_CODES = new Set(NUMPAD_KEYS.map((k) => k.code));
+      const LOCATION_NAMES = ['Standard', 'Left', 'Right', 'Numpad'];
+      const MAX_LOG_ROWS = 18;
+      const MAX_TYPED_CHARS = 44;
+
+      /* ==========================================================================
+         2. STATE & O(1) KEY ELEMENT MAP
+         ========================================================================== */
+      const keyElementsMap = new Map(); // event.code -> HTMLElement
+      const osLabelElements = [];       // { el, winLabel, macLabel }
+
+      const state = {
+        layout: 'full',       // 'full' | 'tkl'
+        osMode: 'win',        // 'win' | 'mac'
+        lockShortcuts: true,
+        soundEnabled: false,
+        chatterThresholdMs: 50,
+
+        heldKeys: new Map(),  // code -> downTimestamp
+        lastReleaseTime: new Map(), // code -> upTimestamp
+        testedKeys: new Set(),
+        chatterKeys: new Set(),
+
+        nkroPeak: 0,
+        chatterFaults: 0,
+        totalKeystrokes: 0,
+        typedBuffer: '',
+        logEntries: []
+      };
+
+      /* ==========================================================================
+         3. DOM REFERENCES
+         ========================================================================== */
+      const els = {
+        chassis: document.getElementById('keyboardChassis'),
+        kbMain: document.getElementById('kbMain'),
+        kbNav: document.getElementById('kbNav'),
+        kbNumpad: document.getElementById('kbNumpad'),
+
+        btnLayoutFull: document.getElementById('btnLayoutFull'),
+        btnLayoutTkl: document.getElementById('btnLayoutTkl'),
+        btnOsWin: document.getElementById('btnOsWin'),
+        btnOsMac: document.getElementById('btnOsMac'),
+        btnLockShortcuts: document.getElementById('btnLockShortcuts'),
+        btnSound: document.getElementById('btnSound'),
+        btnResetAll: document.getElementById('btnResetAll'),
+        chatterThBtns: document.querySelectorAll('.chatter-th-btn'),
+
+        inspBadge: document.getElementById('inspBadge'),
+        inspCode: document.getElementById('inspCode'),
+        inspKey: document.getElementById('inspKey'),
+        inspKeyCode: document.getElementById('inspKeyCode'),
+        inspLoc: document.getElementById('inspLoc'),
+
+        nkroCurrent: document.getElementById('nkroCurrent'),
+        nkroPeak: document.getElementById('nkroPeak'),
+        heldPills: document.getElementById('heldPills'),
+
+        chatterCount: document.getElementById('chatterCount'),
+        chatterLastMs: document.getElementById('chatterLastMs'),
+
+        progPercent: document.getElementById('progPercent'),
+        progCount: document.getElementById('progCount'),
+        progBarFill: document.getElementById('progBarFill'),
+        statTotalPresses: document.getElementById('statTotalPresses'),
+        statLastHold: document.getElementById('statLastHold'),
+
+        ledCaps: document.getElementById('ledCaps'),
+        ledNum: document.getElementById('ledNum'),
+        ledScroll: document.getElementById('ledScroll'),
+
+        typedStream: document.getElementById('typedStream'),
+        eventLogBody: document.getElementById('eventLogBody')
+      };
+
+      /* ==========================================================================
+         4. BUILD KEYBOARD DOM & POPULATE O(1) MAP
+         ========================================================================== */
+      function createKeyEl(def) {
+        const el = document.createElement('div');
+        el.className = 'key';
+        el.dataset.code = def.code;
+
+        if (def.sub) {
+          const subSpan = document.createElement('span');
+          subSpan.className = 'key-sub';
+          subSpan.textContent = def.sub;
+          el.appendChild(subSpan);
+        }
+
+        const mainSpan = document.createElement('span');
+        mainSpan.className = 'key-main';
+        mainSpan.textContent = def.label;
+        el.appendChild(mainSpan);
+
+        if (def.macLabel) {
+          osLabelElements.push({ el: mainSpan, winLabel: def.label, macLabel: def.macLabel });
+        }
+
+        keyElementsMap.set(def.code, el);
+        return el;
+      }
+
+      function buildKeyboard() {
+        // Main Block
+        MAIN_ROWS.forEach((row, idx) => {
+          const rowEl = document.createElement('div');
+          rowEl.className = idx === 0 ? 'kb-row fn-row' : 'kb-row';
+          row.forEach((item) => {
+            if (item.spacer) {
+              const sp = document.createElement('div');
+              sp.className = 'key-spacer';
+              sp.style.gridColumn = `span ${item.span}`;
+              rowEl.appendChild(sp);
+            } else {
+              const keyEl = createKeyEl(item);
+              keyEl.style.gridColumn = `span ${item.span}`;
+              rowEl.appendChild(keyEl);
+            }
+          });
+          els.kbMain.appendChild(rowEl);
+        });
+
+        // Navigation Cluster
+        NAV_KEYS.forEach((item) => {
+          if (item.spacer) {
+            const sp = document.createElement('div');
+            sp.className = 'key-spacer';
+            els.kbNav.appendChild(sp);
+          } else {
+            const keyEl = createKeyEl(item);
+            if (item.fnRow) keyEl.classList.add('kb-nav-fn-spacer');
+            els.kbNav.appendChild(keyEl);
+          }
+        });
+
+        // Numpad Cluster
+        const numHeader = document.createElement('div');
+        numHeader.className = 'numpad-header-spacer';
+        numHeader.textContent = 'NUMPAD';
+        els.kbNumpad.appendChild(numHeader);
+
+        NUMPAD_KEYS.forEach((item) => {
+          const keyEl = createKeyEl(item);
+          if (item.colSpan) keyEl.style.gridColumn = `span ${item.colSpan}`;
+          if (item.rowSpan) {
+            keyEl.style.gridRow = `span ${item.rowSpan}`;
+            keyEl.classList.add('tall');
+          }
+          els.kbNumpad.appendChild(keyEl);
+        });
+      }
+
+      buildKeyboard();
+
+      /* ==========================================================================
+         5. WEB AUDIO API TACTILE CLICK SYNTHESIZER (ZERO DEPENDENCIES)
+         ========================================================================== */
+      let audioCtx = null;
+
+      function playTactileClick(isDown) {
+        if (!state.soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return;
+            audioCtx = new AudioContextClass();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(isDown ? 420 : 280, now);
+          osc.frequency.exponentialRampToValueAtTime(isDown ? 110 : 80, now + 0.025);
+
+          gain.gain.setValueAtTime(isDown ? 0.12 : 0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.03);
+        } catch (_) {
+          // Ignore audio errors if blocked by browser policy
+        }
+      }
+
+      /* ==========================================================================
+         6. UI UPDATE HELPERS
+         ========================================================================== */
+      function formatDisplayKey(key) {
+        if (key === ' ') return 'Space';
+        if (key === 'Control') return 'Ctrl';
+        if (key === 'Escape') return 'Esc';
+        if (key === 'ArrowUp') return '↑';
+        if (key === 'ArrowDown') return '↓';
+        if (key === 'ArrowLeft') return '←';
+        if (key === 'ArrowRight') return '→';
+        return key;
+      }
+
+      function updateProgressUI() {
+        const total = state.layout === 'full' ? 104 : 87;
+        let testedCount = 0;
+        for (const code of state.testedKeys) {
+          if (state.layout === 'tkl' && NUMPAD_CODES.has(code)) continue;
+          if (keyElementsMap.has(code)) testedCount++;
+        }
+        const pct = Math.min(100, Math.round((testedCount / total) * 100));
+        els.progCount.textContent = `${testedCount} / ${total}`;
+        els.progPercent.textContent = `${pct}%`;
+        els.progBarFill.style.width = `${pct}%`;
+        els.statTotalPresses.textContent = state.totalKeystrokes;
+      }
+
+      function updateHeldPillsUI() {
+        const count = state.heldKeys.size;
+        els.nkroCurrent.textContent = count;
+        if (count > state.nkroPeak) {
+          state.nkroPeak = count;
+          els.nkroPeak.textContent = state.nkroPeak;
+        }
+
+        if (count === 0) {
+          els.heldPills.innerHTML = '<span class="held-empty">Press multiple keys together...</span>';
+          return;
+        }
+        const frag = document.createDocumentFragment();
+        for (const code of state.heldKeys.keys()) {
+          const pill = document.createElement('span');
+          pill.className = 'held-pill';
+          pill.textContent = code;
+          frag.appendChild(pill);
+        }
+        els.heldPills.innerHTML = '';
+        els.heldPills.appendChild(frag);
+      }
+
+      function updateLeds(e) {
+        if (typeof e.getModifierState !== 'function') return;
+        els.ledCaps.classList.toggle('on', e.getModifierState('CapsLock'));
+        els.ledNum.classList.toggle('on', e.getModifierState('NumLock'));
+        els.ledScroll.classList.toggle('on', e.getModifierState('ScrollLock'));
+      }
+
+      function updateTypedRibbon(e) {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === 'Backspace') {
+          state.typedBuffer = state.typedBuffer.slice(0, -1);
+        } else if (e.key === 'Enter') {
+          state.typedBuffer += '↵';
+        } else if (e.key === 'Tab') {
+          state.typedBuffer += '⇥';
+        } else if (e.key.length === 1) {
+          state.typedBuffer += e.key;
+        } else {
+          return;
+        }
+
+        if (state.typedBuffer.length > MAX_TYPED_CHARS) {
+          state.typedBuffer = state.typedBuffer.slice(-MAX_TYPED_CHARS);
+        }
+
+        if (state.typedBuffer.length === 0) {
+          els.typedStream.innerHTML = '<span class="typed-placeholder">Start typing on your keyboard to verify character output alongside scan codes...</span>';
+        } else {
+          els.typedStream.textContent = state.typedBuffer;
+        }
+      }
+
+      function pushLog(type, key, code, timeStr, isChatter) {
+        state.logEntries.unshift({ type, key, code, timeStr, isChatter });
+        if (state.logEntries.length > MAX_LOG_ROWS) {
+          state.logEntries.pop();
+        }
+
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < state.logEntries.length; i++) {
+          const row = state.logEntries[i];
+          const tr = document.createElement('tr');
+
+          const typeClass = row.type === 'DOWN' ? 'badge-down' : row.type === 'UP' ? 'badge-up' : 'badge-repeat';
+          const statusHtml = row.isChatter
+            ? '<span class="badge badge-chatter">CHATTER</span>'
+            : '<span class="badge badge-ok">OK</span>';
+
+          tr.innerHTML = `
+            <td><span class="badge ${typeClass}">${row.type}</span></td>
+            <td>${escapeHtml(row.key)}</td>
+            <td style="color: var(--text-secondary);">${escapeHtml(row.code)}</td>
+            <td style="color: var(--text-secondary);">${row.timeStr}</td>
+            <td>${statusHtml}</td>
+          `;
+          frag.appendChild(tr);
+        }
+        els.eventLogBody.innerHTML = '';
+        els.eventLogBody.appendChild(frag);
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      /* ==========================================================================
+         7. KEYBOARD EVENT HANDLERS (O(1) LOOKUP, ZERO-LAG)
+         ========================================================================== */
+      function shouldBlockDefault(e) {
+        if (!state.lockShortcuts) return false;
+        const c = e.code;
+        if (
+          c === 'Tab' ||
+          c === 'Space' ||
+          c === 'ArrowUp' ||
+          c === 'ArrowDown' ||
+          c === 'ArrowLeft' ||
+          c === 'ArrowRight' ||
+          c === 'AltLeft' ||
+          c === 'AltRight' ||
+          c === 'ContextMenu' ||
+          /^F([1-9]|1[0-2])$/.test(c)
+        ) {
+          return true;
+        }
+        if (e.ctrlKey || e.metaKey) {
+          return true;
+        }
+        return false;
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (shouldBlockDefault(e)) {
+          e.preventDefault();
+        }
+
+        const now = performance.now();
+        const code = e.code || e.key;
+        const displayKey = formatDisplayKey(e.key);
+
+        updateLeds(e);
+
+        // Update Last Key Inspector
+        els.inspBadge.textContent = displayKey;
+        els.inspCode.textContent = code;
+        els.inspKey.textContent = e.key === ' ' ? '" " (Space)' : e.key;
+        els.inspKeyCode.textContent = e.keyCode || e.which || '--';
+        els.inspLoc.textContent = LOCATION_NAMES[e.location] || 'Standard';
+
+        // Update Live Typed Output Ribbon
+        updateTypedRibbon(e);
+
+        if (e.repeat) {
+          pushLog('REPEAT', displayKey, code, 'held', false);
+          return;
+        }
+
+        // O(1) DOM lookup
+        const keyEl = keyElementsMap.get(code);
+        if (keyEl) {
+          keyEl.classList.add('active', 'tested');
+        }
+
+        state.heldKeys.set(code, now);
+        state.testedKeys.add(code);
+        state.totalKeystrokes++;
+
+        // Switch Chatter Detection (release -> next press interval)
+        let isChatter = false;
+        let deltaStr = '--';
+        const lastUp = state.lastReleaseTime.get(code);
+        if (lastUp !== undefined) {
+          const interval = now - lastUp;
+          deltaStr = `Δ${interval.toFixed(1)}ms`;
+          els.chatterLastMs.textContent = `${interval.toFixed(1)} ms`;
+          if (interval < state.chatterThresholdMs) {
+            isChatter = true;
+            state.chatterFaults++;
+            state.chatterKeys.add(code);
+            els.chatterCount.textContent = state.chatterFaults;
+            els.chatterCount.classList.add('has-fault');
+            if (keyEl) keyEl.classList.add('chatter');
+          }
+        }
+
+        playTactileClick(true);
+        updateHeldPillsUI();
+        updateProgressUI();
+        pushLog('DOWN', displayKey, code, deltaStr, isChatter);
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (shouldBlockDefault(e)) {
+          e.preventDefault();
+        }
+
+        const now = performance.now();
+        const code = e.code || e.key;
+        const displayKey = formatDisplayKey(e.key);
+
+        updateLeds(e);
+
+        // O(1) DOM lookup
+        const keyEl = keyElementsMap.get(code);
+        if (keyEl) {
+          keyEl.classList.remove('active');
+        }
+
+        const downTime = state.heldKeys.get(code);
+        let holdStr = '--';
+        if (downTime !== undefined) {
+          const holdMs = now - downTime;
+          holdStr = `${holdMs.toFixed(1)}ms`;
+          els.statLastHold.textContent = `${Math.round(holdMs)} ms`;
+        }
+
+        state.heldKeys.delete(code);
+        state.lastReleaseTime.set(code, now);
+
+        playTactileClick(false);
+        updateHeldPillsUI();
+        pushLog('UP', displayKey, code, holdStr, false);
+      });
+
+      // Window blur handler: release stuck visual active states while preserving tested progress
+      window.addEventListener('blur', () => {
+        for (const code of state.heldKeys.keys()) {
+          const keyEl = keyElementsMap.get(code);
+          if (keyEl) keyEl.classList.remove('active');
+        }
+        state.heldKeys.clear();
+        updateHeldPillsUI();
+      });
+
+      /* ==========================================================================
+         8. UI CONTROLS & AUTO-BLUR ON CLICK
+         ========================================================================== */
+      function bindButton(btn, handler) {
+        btn.addEventListener('click', (e) => {
+          handler(e);
+          btn.blur(); // Prevent Space/Enter from accidentally re-triggering UI buttons
+        });
+      }
+
+      bindButton(els.btnLayoutFull, () => {
+        state.layout = 'full';
+        els.chassis.classList.remove('tkl');
+        els.btnLayoutFull.classList.add('active');
+        els.btnLayoutTkl.classList.remove('active');
+        updateProgressUI();
+      });
+
+      bindButton(els.btnLayoutTkl, () => {
+        state.layout = 'tkl';
+        els.chassis.classList.add('tkl');
+        els.btnLayoutTkl.classList.add('active');
+        els.btnLayoutFull.classList.remove('active');
+        updateProgressUI();
+      });
+
+      bindButton(els.btnOsWin, () => {
+        state.osMode = 'win';
+        els.btnOsWin.classList.add('active');
+        els.btnOsMac.classList.remove('active');
+        osLabelElements.forEach((item) => { item.el.textContent = item.winLabel; });
+      });
+
+      bindButton(els.btnOsMac, () => {
+        state.osMode = 'mac';
+        els.btnOsMac.classList.add('active');
+        els.btnOsWin.classList.remove('active');
+        osLabelElements.forEach((item) => { item.el.textContent = item.macLabel; });
+      });
+
+      bindButton(els.btnLockShortcuts, () => {
+        state.lockShortcuts = !state.lockShortcuts;
+        els.btnLockShortcuts.classList.toggle('on', state.lockShortcuts);
+      });
+
+      bindButton(els.btnSound, () => {
+        state.soundEnabled = !state.soundEnabled;
+        els.btnSound.classList.toggle('on', state.soundEnabled);
+        if (state.soundEnabled) playTactileClick(true);
+      });
+
+      els.chatterThBtns.forEach((btn) => {
+        bindButton(btn, () => {
+          state.chatterThresholdMs = Number(btn.dataset.ms) || 50;
+          els.chatterThBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      bindButton(els.btnResetAll, () => {
+        for (const el of keyElementsMap.values()) {
+          el.classList.remove('active', 'tested', 'chatter');
+        }
+        state.heldKeys.clear();
+        state.lastReleaseTime.clear();
+        state.testedKeys.clear();
+        state.chatterKeys.clear();
+        state.nkroPeak = 0;
+        state.chatterFaults = 0;
+        state.totalKeystrokes = 0;
+        state.typedBuffer = '';
+        state.logEntries.length = 0;
+
+        els.inspBadge.textContent = '--';
+        els.inspCode.textContent = '--';
+        els.inspKey.textContent = '--';
+        els.inspKeyCode.textContent = '--';
+        els.inspLoc.textContent = '--';
+
+        els.nkroPeak.textContent = '0';
+        els.chatterCount.textContent = '0';
+        els.chatterCount.classList.remove('has-fault');
+        els.chatterLastMs.textContent = '-- ms';
+        els.statLastHold.textContent = '-- ms';
+
+        els.typedStream.innerHTML = '<span class="typed-placeholder">Start typing on your keyboard to verify character output alongside scan codes...</span>';
+        els.eventLogBody.innerHTML = '<tr><td colspan="5" style="color: var(--text-muted); font-style: italic; font-family: var(--font-sans);">Waiting for keyboard input...</td></tr>';
+
+        updateHeldPillsUI();
+        updateProgressUI();
+      });
+
+      // Initialize progress readout
+      updateProgressUI();
+    })();
+  </script>
+</body>
+</html>

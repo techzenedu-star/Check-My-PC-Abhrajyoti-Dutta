@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mouse & Pointer Diagnostic Suite</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🖱️</text></svg>">
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & RESET
+       ========================================================================== */
+    :root {
+      --bg-base: #0b0f19;
+      --bg-panel: #131a2a;
+      --bg-panel-alt: #182135;
+      --bg-input: #0e1422;
+      --border-subtle: #232f46;
+      --border-bright: #334566;
+
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --cyan: #06b6d4;
+      --cyan-glow: rgba(6, 182, 212, 0.35);
+      --emerald: #10b981;
+      --emerald-glow: rgba(16, 185, 129, 0.3);
+      --amber: #f59e0b;
+      --amber-glow: rgba(245, 158, 11, 0.3);
+      --rose: #f43f5e;
+      --rose-glow: rgba(244, 63, 94, 0.35);
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+      font-family: var(--font-mono);
+    }
+
+    /* ==========================================================================
+       LAYOUT & HEADER
+       ========================================================================== */
+    .app-shell {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 16px 20px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.2), rgba(16, 185, 129, 0.2));
+      border: 1px solid rgba(6, 182, 212, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--cyan);
+      box-shadow: 0 0 16px var(--cyan-glow);
+    }
+
+    .brand-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald-glow);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-bright);
+      background: var(--bg-panel-alt);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn:hover {
+      background: #1f2b45;
+      border-color: var(--cyan);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-danger {
+      border-color: rgba(244, 63, 94, 0.45);
+      color: #fda4af;
+      background: rgba(244, 63, 94, 0.1);
+    }
+
+    .btn-danger:hover {
+      background: rgba(244, 63, 94, 0.2);
+      border-color: var(--rose);
+      box-shadow: 0 0 12px var(--rose-glow);
+    }
+
+    .btn-mode {
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      background: var(--bg-input);
+      border-color: var(--border-subtle);
+      color: var(--text-secondary);
+    }
+
+    .btn-mode.active {
+      background: rgba(6, 182, 212, 0.15);
+      border-color: var(--cyan);
+      color: var(--cyan);
+      box-shadow: 0 0 12px rgba(6, 182, 212, 0.2);
+    }
+
+    /* Two-column main dashboard */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: minmax(340px, 440px) minmax(0, 1fr);
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 1024px) {
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* ==========================================================================
+       CARDS & SECTION HEADERS
+       ========================================================================== */
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 10px;
+    }
+
+    .card-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-title .accent-bar {
+      width: 4px;
+      height: 16px;
+      border-radius: 2px;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan-glow);
+    }
+
+    .card-hint {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       PART 1: SVG MOUSE DIAGRAM & BUTTON STATS
+       ========================================================================== */
+    .mouse-stage {
+      background: radial-gradient(circle at 50% 45%, #182338 0%, #0e1422 75%);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      min-height: 280px;
+    }
+
+    .mouse-svg {
+      width: 100%;
+      max-width: 230px;
+      height: auto;
+      filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.55));
+    }
+
+    .svg-part {
+      fill: #1a2438;
+      stroke: #334566;
+      stroke-width: 2;
+      transition: fill 0.08s ease, stroke 0.08s ease, filter 0.08s ease;
+    }
+
+    .svg-part.tested {
+      fill: rgba(16, 185, 129, 0.16);
+      stroke: rgba(16, 185, 129, 0.65);
+    }
+
+    .svg-part.active {
+      fill: rgba(6, 182, 212, 0.45) !important;
+      stroke: #22d3ee !important;
+      filter: drop-shadow(0 0 10px rgba(6, 182, 212, 0.85));
+    }
+
+    .svg-scroll-arrow {
+      fill: #475569;
+      transition: fill 0.1s ease, filter 0.1s ease;
+    }
+
+    .svg-scroll-arrow.active {
+      fill: var(--amber);
+      filter: drop-shadow(0 0 8px var(--amber-glow));
+    }
+
+    .svg-label {
+      fill: #94a3b8;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      pointer-events: none;
+      text-anchor: middle;
+    }
+
+    .hold-stability-bar {
+      width: 100%;
+      margin-top: 12px;
+      padding: 8px 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.78rem;
+    }
+
+    .hold-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .hold-badge.holding {
+      color: var(--cyan);
+    }
+
+    .hold-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .hold-badge.holding .hold-dot {
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan);
+    }
+
+    /* Click counters grid */
+    .counters-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    @media (max-width: 480px) {
+      .counters-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .counter-tile {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+
+    .counter-tile.tested {
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .counter-tile.active {
+      border-color: var(--cyan);
+      background: rgba(6, 182, 212, 0.12);
+    }
+
+    .counter-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+    }
+
+    .counter-val {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    /* Double-Click Fault Detector */
+    .fault-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .fault-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .fault-threshold {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .fault-rows {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .fault-item {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .fault-item.has-fault {
+      border-color: rgba(244, 63, 94, 0.65);
+      background: rgba(244, 63, 94, 0.08);
+    }
+
+    .fault-btn-name {
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .fault-count {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--emerald);
+    }
+
+    .fault-item.has-fault .fault-count {
+      color: var(--rose);
+    }
+
+    .fault-ms {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    /* ==========================================================================
+       PART 2: POINTER & SENSOR TRACKING CANVAS
+       ========================================================================== */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (max-width: 768px) {
+      .stats-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .stat-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-label {
+      font-size: 0.67rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+    }
+
+    .stat-value {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stat-value.cyan { color: var(--cyan); }
+    .stat-value.emerald { color: var(--emerald); }
+    .stat-value.amber { color: var(--amber); }
+
+    .canvas-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .mode-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .canvas-wrapper {
+      position: relative;
+      width: 100%;
+      height: 360px;
+      background: #0a0e17;
+      border: 1px solid var(--border-bright);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    #trackingCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .canvas-overlay-info {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      pointer-events: none;
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      background: rgba(11, 15, 25, 0.75);
+      border: 1px solid rgba(35, 47, 70, 0.8);
+      padding: 4px 10px;
+      border-radius: 6px;
+      backdrop-filter: blur(4px);
+    }
+
+    .target-hud {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      pointer-events: none;
+      display: none;
+      gap: 10px;
+      font-size: 0.74rem;
+      background: rgba(11, 15, 25, 0.82);
+      border: 1px solid rgba(6, 182, 212, 0.4);
+      padding: 5px 10px;
+      border-radius: 6px;
+    }
+
+    .target-hud.visible {
+      display: flex;
+    }
+
+    /* Cursor Appearance Checker Strip */
+    .cursor-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .cursor-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+    }
+
+    .cursor-strip {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    @media (max-width: 768px) {
+      .cursor-strip {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    .cursor-tile {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px 4px;
+      text-align: center;
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+      color: var(--text-secondary);
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+
+    .cursor-tile:hover {
+      border-color: var(--cyan);
+      color: var(--text-primary);
+      background: rgba(6, 182, 212, 0.1);
+    }
+
+    /* ==========================================================================
+       PART 3: COMPACT LIVE EVENT LOG
+       ========================================================================== */
+    .log-card {
+      padding: 12px 16px;
+      gap: 10px;
+    }
+
+    .log-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-height: 34px;
+      align-items: center;
+    }
+
+    .log-empty {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    .log-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      white-space: nowrap;
+    }
+
+    .log-chip .act-down { color: var(--cyan); font-weight: 700; }
+    .log-chip .act-up { color: var(--emerald); font-weight: 700; }
+    .log-chip .act-scroll { color: var(--amber); font-weight: 700; }
+    .log-chip .act-warn { color: var(--rose); font-weight: 700; }
+    .log-chip .delta-ms { color: var(--text-muted); }
+      .topbar .brand { margin-right: auto; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <a href="index.html" style="flex:none;padding:6px 12px;border:1px solid rgba(148,163,184,.35);border-radius:8px;color:#e2e8f0;text-decoration:none;font:600 13px system-ui,sans-serif">← All Tools</a>
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="3" width="12" height="18" rx="6"></rect>
+            <line x1="12" y1="7" x2="12" y2="11"></line>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Mouse &amp; Pointer Diagnostic Suite</div>
+          <div class="brand-sub">Hardware Switch Tester • Double-Click Fault Detector • High-Hz Sensor Tracker</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="status-pill">
+          <span class="status-dot"></span>
+          <span>Context Menu &amp; Nav Blocked</span>
+        </div>
+        <button id="btnResetAll" class="btn btn-danger" type="button">
+          ↺ Reset All Stats
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN TWO-COLUMN DASHBOARD -->
+    <main class="dashboard-grid">
+      <!-- ====================================================================
+           LEFT COLUMN: PART 1 - MOUSE HARDWARE & BUTTON CHECKER
+           ==================================================================== -->
+      <section class="card" aria-label="Mouse Hardware and Button Checker">
+        <div class="card-header">
+          <h2 class="card-title"><span class="accent-bar"></span>Mouse Hardware Checker</h2>
+          <span class="card-hint">Click, hold, or scroll anywhere</span>
+        </div>
+
+        <!-- Interactive 5-Button SVG Mouse -->
+        <div class="mouse-stage">
+          <svg class="mouse-svg" viewBox="0 0 220 310" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Interactive 5-button mouse diagram">
+            <!-- Mouse Body Base -->
+            <path d="M 42 125 C 42 235, 58 292, 110 292 C 162 292, 178 235, 178 125 L 42 125 Z"
+                  fill="#131b2e" stroke="#334566" stroke-width="2.5" />
+
+            <!-- Left Click (Button 0) -->
+            <path id="svg-btn-0" class="svg-part"
+                  d="M 42 122 C 42 52, 68 20, 108 18 L 108 122 Z" />
+            <text x="74" y="82" class="svg-label">LMB</text>
+
+            <!-- Right Click (Button 2) -->
+            <path id="svg-btn-2" class="svg-part"
+                  d="M 112 18 C 152 20, 178 52, 178 122 L 112 122 Z" />
+            <text x="146" y="82" class="svg-label">RMB</text>
+
+            <!-- Scroll Wheel Well -->
+            <rect x="97" y="42" width="26" height="62" rx="13" fill="#0b0f19" stroke="#232f46" stroke-width="2" />
+
+            <!-- Scroll Up Arrow -->
+            <polygon id="svg-scroll-up" class="svg-scroll-arrow" points="110,48 104,57 116,57" />
+
+            <!-- Middle Click / Wheel (Button 1) -->
+            <rect id="svg-btn-1" class="svg-part" x="101" y="61" width="18" height="24" rx="7" />
+
+            <!-- Scroll Down Arrow -->
+            <polygon id="svg-scroll-down" class="svg-scroll-arrow" points="110,98 104,89 116,89" />
+
+            <!-- Side Forward Button (Button 4) -->
+            <path id="svg-btn-4" class="svg-part"
+                  d="M 32 108 C 28 108, 26 111, 26 115 L 26 146 C 26 150, 28 153, 32 153 L 40 153 L 40 108 Z" />
+            <text x="14" y="134" class="svg-label">FWD</text>
+
+            <!-- Side Back Button (Button 3) -->
+            <path id="svg-btn-3" class="svg-part"
+                  d="M 32 162 C 28 162, 26 165, 26 169 L 26 200 C 26 204, 28 207, 32 207 L 40 207 L 40 162 Z" />
+            <text x="14" y="188" class="svg-label">BCK</text>
+
+            <!-- Subtle Palm Accent -->
+            <path d="M 92 218 Q 110 230 128 218" fill="none" stroke="#232f46" stroke-width="2.5" stroke-linecap="round" />
+          </svg>
+
+          <!-- Hold-Click Stability Indicator -->
+          <div class="hold-stability-bar">
+            <div id="holdBadge" class="hold-badge">
+              <span class="hold-dot"></span>
+              <span id="holdText">Idle — Hold any button to test switch stability</span>
+            </div>
+            <span id="holdDuration" class="tabular" style="font-size: 0.76rem; color: var(--text-muted);">0 ms</span>
+          </div>
+        </div>
+
+        <!-- Live Click Counters -->
+        <div class="counters-grid">
+          <div class="counter-tile" id="tile-0">
+            <span class="counter-label">Left</span>
+            <span class="counter-val tabular" id="cnt-0">0</span>
+          </div>
+          <div class="counter-tile" id="tile-2">
+            <span class="counter-label">Right</span>
+            <span class="counter-val tabular" id="cnt-2">0</span>
+          </div>
+          <div class="counter-tile" id="tile-1">
+            <span class="counter-label">Middle</span>
+            <span class="counter-val tabular" id="cnt-1">0</span>
+          </div>
+          <div class="counter-tile" id="tile-3">
+            <span class="counter-label">Back</span>
+            <span class="counter-val tabular" id="cnt-3">0</span>
+          </div>
+          <div class="counter-tile" id="tile-4">
+            <span class="counter-label">Forward</span>
+            <span class="counter-val tabular" id="cnt-4">0</span>
+          </div>
+          <div class="counter-tile" id="tile-su">
+            <span class="counter-label">Scroll Up</span>
+            <span class="counter-val tabular" id="cnt-su">0</span>
+          </div>
+          <div class="counter-tile" id="tile-sd">
+            <span class="counter-label">Scroll Dn</span>
+            <span class="counter-val tabular" id="cnt-sd">0</span>
+          </div>
+          <div class="counter-tile" id="tile-total">
+            <span class="counter-label">Total</span>
+            <span class="counter-val tabular" id="cnt-total" style="color: var(--cyan);">0</span>
+          </div>
+        </div>
+
+        <!-- Double-Click Fault Detector -->
+        <div class="fault-box">
+          <div class="fault-header">
+            <span>Double-Click Fault Detector</span>
+            <span class="fault-threshold">Flags interval &lt; 80ms</span>
+          </div>
+          <div class="fault-rows">
+            <div class="fault-item" id="fault-box-0">
+              <div class="fault-btn-name">
+                <span>Left</span>
+                <span class="fault-count tabular" id="fault-cnt-0">0 faults</span>
+              </div>
+              <div class="fault-ms tabular" id="fault-ms-0">-- ms</div>
+            </div>
+            <div class="fault-item" id="fault-box-2">
+              <div class="fault-btn-name">
+                <span>Right</span>
+                <span class="fault-count tabular" id="fault-cnt-2">0 faults</span>
+              </div>
+              <div class="fault-ms tabular" id="fault-ms-2">-- ms</div>
+            </div>
+            <div class="fault-item" id="fault-box-1">
+              <div class="fault-btn-name">
+                <span>Middle</span>
+                <span class="fault-count tabular" id="fault-cnt-1">0 faults</span>
+              </div>
+              <div class="fault-ms tabular" id="fault-ms-1">-- ms</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           RIGHT COLUMN: PART 2 - MOUSE POINTER & SENSOR TRACKING CHECKER
+           ==================================================================== -->
+      <section class="card" aria-label="Mouse Pointer and Sensor Tracking Checker">
+        <div class="card-header">
+          <h2 class="card-title"><span class="accent-bar" style="background: var(--emerald); box-shadow: 0 0 8px var(--emerald-glow);"></span>Pointer &amp; Sensor Tracker</h2>
+          <span class="card-hint">High-DPI Canvas • Coalesced Events Enabled</span>
+        </div>
+
+        <!-- Live Telemetry Stats Bar -->
+        <div class="stats-strip">
+          <div class="stat-box">
+            <span class="stat-label">Position (X, Y)</span>
+            <span class="stat-value tabular" id="statPos">0, 0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Delta (ΔX, ΔY)</span>
+            <span class="stat-value tabular" id="statDelta">0, 0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Polling Rate</span>
+            <span class="stat-value tabular cyan" id="statHz">0 Hz</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Peak Hz / Speed</span>
+            <span class="stat-value tabular emerald" id="statPeakSpeed">0 Hz · 0 px/s</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Pointer Type</span>
+            <span class="stat-value tabular amber" id="statType">mouse</span>
+          </div>
+        </div>
+
+        <!-- Canvas Controls -->
+        <div class="canvas-toolbar">
+          <div class="mode-group" role="group" aria-label="Tracking Canvas Modes">
+            <button class="btn btn-mode active" data-mode="trail" type="button">Smooth Trail</button>
+            <button class="btn btn-mode" data-mode="jitter" type="button">Draw / Jitter Test</button>
+            <button class="btn btn-mode" data-mode="target" type="button">Target Precision</button>
+          </div>
+          <button id="btnClearCanvas" class="btn" type="button" style="padding: 6px 12px; font-size: 0.78rem;">
+            Clear Canvas
+          </button>
+        </div>
+
+        <!-- High-DPI Tracking Canvas -->
+        <div class="canvas-wrapper" id="canvasContainer">
+          <canvas id="trackingCanvas"></canvas>
+          <div class="canvas-overlay-info" id="canvasModeHint">
+            Move pointer across pad to inspect sensor smoothness &amp; polling rate
+          </div>
+          <div class="target-hud tabular" id="targetHud">
+            <span>Hits: <strong id="hudHits" style="color: var(--emerald);">0</strong></span>
+            <span>Miss: <strong id="hudMiss" style="color: var(--rose);">0</strong></span>
+            <span>Avg: <strong id="hudAvg" style="color: var(--cyan);">-- ms</strong></span>
+          </div>
+        </div>
+
+        <!-- Cursor Appearance Checker Strip -->
+        <div class="cursor-section">
+          <div class="cursor-title">OS Cursor Appearance Checker (Hover to Verify)</div>
+          <div class="cursor-strip">
+            <div class="cursor-tile" style="cursor: default;">default</div>
+            <div class="cursor-tile" style="cursor: pointer;">pointer</div>
+            <div class="cursor-tile" style="cursor: crosshair;">crosshair</div>
+            <div class="cursor-tile" style="cursor: text;">text</div>
+            <div class="cursor-tile" style="cursor: move;">move</div>
+            <div class="cursor-tile" style="cursor: grab;">grab</div>
+            <div class="cursor-tile" style="cursor: ew-resize;">ew-resize</div>
+            <div class="cursor-tile" style="cursor: not-allowed;">not-allowed</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ====================================================================
+         BOTTOM: PART 3 - COMPACT LIVE EVENT LOG
+         ==================================================================== -->
+    <section class="card log-card" aria-label="Live Mouse Event Log">
+      <div class="card-header" style="padding-bottom: 8px;">
+        <h2 class="card-title"><span class="accent-bar" style="background: var(--amber); box-shadow: 0 0 8px var(--amber-glow);"></span>Live Event Monitor</h2>
+        <span class="card-hint">Last 15 button &amp; scroll events with Δt (ms)</span>
+      </div>
+      <div id="eventLogList" class="log-list">
+        <span class="log-empty">Interact with your mouse buttons or scroll wheel to inspect live hardware events...</span>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ==========================================================================
+         1. STATE & CONSTANTS
+         ========================================================================== */
+      const DOUBLE_CLICK_THRESHOLD_MS = 80;
+      const MAX_LOG_ENTRIES = 15;
+
+      const BUTTON_NAMES = {
+        0: 'LMB',
+        1: 'MMB',
+        2: 'RMB',
+        3: 'BACK',
+        4: 'FWD'
+      };
+
+      const state = {
+        counts: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, su: 0, sd: 0 },
+        heldButtons: new Map(), // buttonId -> downTimestamp
+        lastClickDown: { 0: null, 1: null, 2: null },
+        faults: { 0: 0, 1: 0, 2: 0 },
+        lastInterval: { 0: null, 1: null, 2: null },
+        lastEventTime: null,
+        logEntries: [],
+
+        // Pointer & Sensor metrics
+        pointer: {
+          x: 0,
+          y: 0,
+          dx: 0,
+          dy: 0,
+          inside: false,
+          type: 'mouse',
+          speedPxPerSec: 0,
+          hz: 0,
+          peakHz: 0,
+          sampleTimestamps: [], // circular-like array of timestamps within last 1000ms
+          lastSampleTime: 0,
+          lastSampleX: null,
+          lastSampleY: null
+        },
+
+        // Canvas modes: 'trail' | 'jitter' | 'target'
+        mode: 'trail',
+        trailPoints: [],   // { x, y, t }
+        jitterPoints: [],  // { x, y, isNewStroke }
+        isDrawingJitter: false,
+
+        // Target Precision Test state
+        target: {
+          x: 180,
+          y: 180,
+          radius: 22,
+          spawnTime: 0,
+          hits: 0,
+          misses: 0,
+          reactionTimes: [],
+          pulse: 0
+        }
+      };
+
+      /* ==========================================================================
+         2. DOM REFERENCES
+         ========================================================================== */
+      const els = {
+        btnResetAll: document.getElementById('btnResetAll'),
+        btnClearCanvas: document.getElementById('btnClearCanvas'),
+        modeBtns: document.querySelectorAll('.btn-mode'),
+        holdBadge: document.getElementById('holdBadge'),
+        holdText: document.getElementById('holdText'),
+        holdDuration: document.getElementById('holdDuration'),
+        cntTotal: document.getElementById('cnt-total'),
+        statPos: document.getElementById('statPos'),
+        statDelta: document.getElementById('statDelta'),
+        statHz: document.getElementById('statHz'),
+        statPeakSpeed: document.getElementById('statPeakSpeed'),
+        statType: document.getElementById('statType'),
+        canvasContainer: document.getElementById('canvasContainer'),
+        canvas: document.getElementById('trackingCanvas'),
+        canvasModeHint: document.getElementById('canvasModeHint'),
+        targetHud: document.getElementById('targetHud'),
+        hudHits: document.getElementById('hudHits'),
+        hudMiss: document.getElementById('hudMiss'),
+        hudAvg: document.getElementById('hudAvg'),
+        eventLogList: document.getElementById('eventLogList'),
+        scrollUpSvg: document.getElementById('svg-scroll-up'),
+        scrollDownSvg: document.getElementById('svg-scroll-down')
+      };
+
+      const ctx = els.canvas.getContext('2d', { alpha: false });
+      let canvasWidth = 600;
+      let canvasHeight = 360;
+      let dpr = window.devicePixelRatio || 1;
+      let scrollUpTimer = null;
+      let scrollDownTimer = null;
+
+      /* ==========================================================================
+         3. PREVENT DEFAULT BROWSER INTERFERENCE
+         ========================================================================== */
+      // Block right-click context menu globally inside the diagnostic app
+      window.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+      });
+
+      // Block middle-click auto-scroll and side-button navigation
+      window.addEventListener('auxclick', (e) => {
+        if (e.button === 1 || e.button === 3 || e.button === 4) {
+          e.preventDefault();
+        }
+      });
+
+      /* ==========================================================================
+         4. MOUSE HARDWARE & DOUBLE-CLICK FAULT LOGIC
+         ========================================================================== */
+      function addLogEntry(label, action, deltaMs, isFault = false) {
+        const entry = {
+          label,
+          action,
+          deltaMs: deltaMs !== null ? `${deltaMs.toFixed(1)}ms` : 'start',
+          isFault
+        };
+        state.logEntries.unshift(entry);
+        if (state.logEntries.length > MAX_LOG_ENTRIES) {
+          state.logEntries.pop();
+        }
+        renderEventLog();
+      }
+
+      function renderEventLog() {
+        if (state.logEntries.length === 0) {
+          els.eventLogList.innerHTML = '<span class="log-empty">Interact with your mouse buttons or scroll wheel to inspect live hardware events...</span>';
+          return;
+        }
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < state.logEntries.length; i++) {
+          const item = state.logEntries[i];
+          const chip = document.createElement('span');
+          chip.className = 'log-chip';
+
+          let actClass = 'act-down';
+          if (item.isFault) actClass = 'act-warn';
+          else if (item.action === 'UP') actClass = 'act-up';
+          else if (item.action === 'SCROLL') actClass = 'act-scroll';
+
+          chip.innerHTML = `<span>${item.label}</span> <span class="${actClass}">${item.action}</span> <span class="delta-ms">Δ${item.deltaMs}</span>`;
+          frag.appendChild(chip);
+        }
+        els.eventLogList.innerHTML = '';
+        els.eventLogList.appendChild(frag);
+      }
+
+      function updateTotalCounter() {
+        const c = state.counts;
+        els.cntTotal.textContent = c[0] + c[1] + c[2] + c[3] + c[4] + c.su + c.sd;
+      }
+
+      function setButtonVisual(btn, isDown) {
+        const svgEl = document.getElementById(`svg-btn-${btn}`);
+        const tileEl = document.getElementById(`tile-${btn}`);
+        if (svgEl) {
+          svgEl.classList.toggle('active', isDown);
+          if (isDown) svgEl.classList.add('tested');
+        }
+        if (tileEl) {
+          tileEl.classList.toggle('active', isDown);
+          if (isDown) tileEl.classList.add('tested');
+        }
+      }
+
+      window.addEventListener('mousedown', (e) => {
+        const btn = e.button;
+        if (btn === 1 || btn === 3 || btn === 4) {
+          e.preventDefault();
+        }
+        if (!(btn in BUTTON_NAMES)) return;
+
+        const now = performance.now();
+        const deltaFromLast = state.lastEventTime !== null ? now - state.lastEventTime : null;
+        state.lastEventTime = now;
+
+        // Increment counter
+        state.counts[btn]++;
+        const cntEl = document.getElementById(`cnt-${btn}`);
+        if (cntEl) cntEl.textContent = state.counts[btn];
+        updateTotalCounter();
+
+        // Active & Tested visual state
+        state.heldButtons.set(btn, now);
+        setButtonVisual(btn, true);
+
+        // Double-click fault detection for Left (0), Middle (1), Right (2)
+        let isFault = false;
+        if (btn === 0 || btn === 1 || btn === 2) {
+          if (state.lastClickDown[btn] !== null) {
+            const interval = now - state.lastClickDown[btn];
+            state.lastInterval[btn] = interval;
+
+            const msEl = document.getElementById(`fault-ms-${btn}`);
+            if (msEl) msEl.textContent = `${interval.toFixed(1)} ms`;
+
+            if (interval < DOUBLE_CLICK_THRESHOLD_MS) {
+              isFault = true;
+              state.faults[btn]++;
+              const fCntEl = document.getElementById(`fault-cnt-${btn}`);
+              const fBoxEl = document.getElementById(`fault-box-${btn}`);
+              if (fCntEl) fCntEl.textContent = `${state.faults[btn]} fault${state.faults[btn] > 1 ? 's' : ''}`;
+              if (fBoxEl) fBoxEl.classList.add('has-fault');
+            }
+          }
+          state.lastClickDown[btn] = now;
+        }
+
+        addLogEntry(BUTTON_NAMES[btn], isFault ? 'DBL-FAULT' : 'DOWN', deltaFromLast, isFault);
+      });
+
+      window.addEventListener('mouseup', (e) => {
+        const btn = e.button;
+        if (btn === 3 || btn === 4) {
+          e.preventDefault();
+        }
+        if (!(btn in BUTTON_NAMES)) return;
+
+        const now = performance.now();
+        const deltaFromLast = state.lastEventTime !== null ? now - state.lastEventTime : null;
+        state.lastEventTime = now;
+
+        state.heldButtons.delete(btn);
+        setButtonVisual(btn, false);
+
+        addLogEntry(BUTTON_NAMES[btn], 'UP', deltaFromLast, false);
+      });
+
+      window.addEventListener('blur', () => {
+        // Clear any stuck held visual states if window loses focus
+        for (const btn of state.heldButtons.keys()) {
+          setButtonVisual(btn, false);
+        }
+        state.heldButtons.clear();
+        state.isDrawingJitter = false;
+      });
+
+      window.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaY) < 0.01) return;
+
+        const now = performance.now();
+        const deltaFromLast = state.lastEventTime !== null ? now - state.lastEventTime : null;
+        state.lastEventTime = now;
+
+        if (e.deltaY < 0) {
+          state.counts.su++;
+          document.getElementById('cnt-su').textContent = state.counts.su;
+          const tile = document.getElementById('tile-su');
+          tile.classList.add('active', 'tested');
+          els.scrollUpSvg.classList.add('active');
+          clearTimeout(scrollUpTimer);
+          scrollUpTimer = setTimeout(() => {
+            tile.classList.remove('active');
+            els.scrollUpSvg.classList.remove('active');
+          }, 140);
+          addLogEntry('WHEEL ↑', 'SCROLL', deltaFromLast);
+        } else {
+          state.counts.sd++;
+          document.getElementById('cnt-sd').textContent = state.counts.sd;
+          const tile = document.getElementById('tile-sd');
+          tile.classList.add('active', 'tested');
+          els.scrollDownSvg.classList.add('active');
+          clearTimeout(scrollDownTimer);
+          scrollDownTimer = setTimeout(() => {
+            tile.classList.remove('active');
+            els.scrollDownSvg.classList.remove('active');
+          }, 140);
+          addLogEntry('WHEEL ↓', 'SCROLL', deltaFromLast);
+        }
+        updateTotalCounter();
+      }, { passive: true });
+
+      /* ==========================================================================
+         5. HIGH-DPI CANVAS & POINTER TRACKING
+         ========================================================================== */
+      function resizeCanvas() {
+        const rect = els.canvasContainer.getBoundingClientRect();
+        canvasWidth = Math.max(100, rect.width);
+        canvasHeight = Math.max(100, rect.height);
+        dpr = window.devicePixelRatio || 1;
+
+        els.canvas.width = Math.round(canvasWidth * dpr);
+        els.canvas.height = Math.round(canvasHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Keep target inside bounds
+        state.target.x = Math.min(Math.max(state.target.x, 40), canvasWidth - 40);
+        state.target.y = Math.min(Math.max(state.target.y, 40), canvasHeight - 40);
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(resizeCanvas).observe(els.canvasContainer);
+      } else {
+        window.addEventListener('resize', resizeCanvas);
+      }
+      resizeCanvas();
+
+      function spawnTarget() {
+        const pad = 42;
+        state.target.x = pad + Math.random() * Math.max(20, canvasWidth - pad * 2);
+        state.target.y = pad + Math.random() * Math.max(20, canvasHeight - pad * 2);
+        state.target.spawnTime = performance.now();
+        state.target.pulse = 1;
+      }
+
+      function processPointerSample(x, y, timestamp, pointerType) {
+        const p = state.pointer;
+        p.type = pointerType || 'mouse';
+
+        if (p.lastSampleX !== null && p.lastSampleY !== null) {
+          p.dx = x - p.lastSampleX;
+          p.dy = y - p.lastSampleY;
+          const dt = (timestamp - p.lastSampleTime) / 1000;
+          if (dt > 0.0002) {
+            const dist = Math.hypot(p.dx, p.dy);
+            const instantSpeed = dist / dt;
+            // Smooth exponential moving average for readable px/s
+            p.speedPxPerSec = p.speedPxPerSec * 0.72 + instantSpeed * 0.28;
+          }
+        }
+
+        p.x = x;
+        p.y = y;
+        p.lastSampleX = x;
+        p.lastSampleY = y;
+        p.lastSampleTime = timestamp;
+
+        // Track polling rate samples
+        p.sampleTimestamps.push(timestamp);
+
+        // Record into active mode buffer
+        if (state.mode === 'trail') {
+          state.trailPoints.push({ x, y, t: timestamp });
+          if (state.trailPoints.length > 160) {
+            state.trailPoints.shift();
+          }
+        } else if (state.mode === 'jitter' && state.isDrawingJitter) {
+          state.jitterPoints.push({ x, y, isNewStroke: false });
+          if (state.jitterPoints.length > 4000) {
+            state.jitterPoints.shift();
+          }
+        }
+      }
+
+      els.canvas.addEventListener('pointerenter', (e) => {
+        state.pointer.inside = true;
+        state.pointer.type = e.pointerType || 'mouse';
+      });
+
+      els.canvas.addEventListener('pointerleave', () => {
+        state.pointer.inside = false;
+        state.pointer.lastSampleX = null;
+        state.pointer.lastSampleY = null;
+        state.isDrawingJitter = false;
+      });
+
+      els.canvas.addEventListener('pointerdown', (e) => {
+        const rect = els.canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+
+        if (state.mode === 'jitter' && e.button === 0) {
+          state.isDrawingJitter = true;
+          state.jitterPoints.push({ x, y, isNewStroke: true });
+        } else if (state.mode === 'target' && e.button === 0) {
+          const dist = Math.hypot(x - state.target.x, y - state.target.y);
+          if (dist <= state.target.radius + 4) {
+            const rt = performance.now() - state.target.spawnTime;
+            state.target.hits++;
+            state.target.reactionTimes.push(rt);
+            if (state.target.reactionTimes.length > 50) state.target.reactionTimes.shift();
+            spawnTarget();
+          } else {
+            state.target.misses++;
+          }
+          updateTargetHud();
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        state.isDrawingJitter = false;
+      });
+
+      els.canvas.addEventListener('pointermove', (e) => {
+        const rect = els.canvas.getBoundingClientRect();
+        // Use getCoalescedEvents() for high-polling-rate mice (500Hz - 8000Hz)
+        const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+        if (coalesced && coalesced.length > 0) {
+          for (let i = 0; i < coalesced.length; i++) {
+            const ce = coalesced[i];
+            processPointerSample(
+              ce.clientX - rect.left,
+              ce.clientY - rect.top,
+              ce.timeStamp || performance.now(),
+              ce.pointerType
+            );
+          }
+        } else {
+          processPointerSample(
+            e.clientX - rect.left,
+            e.clientY - rect.top,
+            e.timeStamp || performance.now(),
+            e.pointerType
+          );
+        }
+      });
+
+      function updateTargetHud() {
+        els.hudHits.textContent = state.target.hits;
+        els.hudMiss.textContent = state.target.misses;
+        const rts = state.target.reactionTimes;
+        if (rts.length > 0) {
+          const avg = rts.reduce((a, b) => a + b, 0) / rts.length;
+          els.hudAvg.textContent = `${Math.round(avg)} ms`;
+        } else {
+          els.hudAvg.textContent = '-- ms';
+        }
+      }
+
+      /* ==========================================================================
+         6. MODE SWITCHING & RESET CONTROLS
+         ========================================================================== */
+      els.modeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const newMode = btn.dataset.mode;
+          state.mode = newMode;
+          els.modeBtns.forEach((b) => b.classList.toggle('active', b === btn));
+
+          if (newMode === 'trail') {
+            els.canvasModeHint.textContent = 'Move pointer across pad to inspect sensor smoothness & polling rate';
+            els.targetHud.classList.remove('visible');
+          } else if (newMode === 'jitter') {
+            els.canvasModeHint.textContent = 'Hold Left Click & draw slowly to inspect raw sensor samples, jitter, or angle snapping';
+            els.targetHud.classList.remove('visible');
+          } else if (newMode === 'target') {
+            els.canvasModeHint.textContent = 'Click the glowing cyan targets as fast & accurately as possible';
+            els.targetHud.classList.add('visible');
+            spawnTarget();
+            updateTargetHud();
+          }
+        });
+      });
+
+      els.btnClearCanvas.addEventListener('click', () => {
+        state.trailPoints.length = 0;
+        state.jitterPoints.length = 0;
+        if (state.mode === 'target') {
+          state.target.hits = 0;
+          state.target.misses = 0;
+          state.target.reactionTimes.length = 0;
+          spawnTarget();
+          updateTargetHud();
+        }
+      });
+
+      els.btnResetAll.addEventListener('click', () => {
+        // Reset counts
+        state.counts = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, su: 0, sd: 0 };
+        ['0', '1', '2', '3', '4', 'su', 'sd'].forEach((k) => {
+          const el = document.getElementById(`cnt-${k}`);
+          if (el) el.textContent = '0';
+          const tile = document.getElementById(`tile-${k}`);
+          if (tile) tile.classList.remove('tested', 'active');
+          const svg = document.getElementById(`svg-btn-${k}`);
+          if (svg) svg.classList.remove('tested', 'active');
+        });
+        els.cntTotal.textContent = '0';
+
+        // Reset double-click faults
+        [0, 1, 2].forEach((b) => {
+          state.lastClickDown[b] = null;
+          state.faults[b] = 0;
+          state.lastInterval[b] = null;
+          document.getElementById(`fault-cnt-${b}`).textContent = '0 faults';
+          document.getElementById(`fault-ms-${b}`).textContent = '-- ms';
+          document.getElementById(`fault-box-${b}`).classList.remove('has-fault');
+        });
+
+        // Reset pointer stats & canvas
+        state.pointer.peakHz = 0;
+        state.pointer.hz = 0;
+        state.pointer.speedPxPerSec = 0;
+        state.pointer.sampleTimestamps.length = 0;
+        state.trailPoints.length = 0;
+        state.jitterPoints.length = 0;
+
+        state.target.hits = 0;
+        state.target.misses = 0;
+        state.target.reactionTimes.length = 0;
+        updateTargetHud();
+
+        // Reset log
+        state.lastEventTime = null;
+        state.logEntries.length = 0;
+        renderEventLog();
+      });
+
+      /* ==========================================================================
+         7. HIGH-FPS RENDER & TELEMETRY LOOP (requestAnimationFrame)
+         ========================================================================== */
+      function drawGrid() {
+        ctx.fillStyle = '#0a0e17';
+        ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+        const step = 32;
+        ctx.strokeStyle = 'rgba(35, 47, 70, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = step; x < canvasWidth; x += step) {
+          ctx.moveTo(x + 0.5, 0);
+          ctx.lineTo(x + 0.5, canvasHeight);
+        }
+        for (let y = step; y < canvasHeight; y += step) {
+          ctx.moveTo(0, y + 0.5);
+          ctx.lineTo(canvasWidth, y + 0.5);
+        }
+        ctx.stroke();
+      }
+
+      function drawCrosshair(x, y) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(6, 182, 212, 0.32)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x + 0.5, 0);
+        ctx.lineTo(x + 0.5, canvasHeight);
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(canvasWidth, y + 0.5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#22d3ee';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      let lastUiUpdate = 0;
+
+      function renderLoop(now) {
+        // 1. Prune polling rate timestamps older than 1000ms
+        const ts = state.pointer.sampleTimestamps;
+        const cutoff = now - 1000;
+        let dropCount = 0;
+        while (dropCount < ts.length && ts[dropCount] < cutoff) {
+          dropCount++;
+        }
+        if (dropCount > 0) ts.splice(0, dropCount);
+
+        state.pointer.hz = ts.length;
+        if (state.pointer.hz > state.pointer.peakHz) {
+          state.pointer.peakHz = state.pointer.hz;
+        }
+
+        // Decay speed smoothly when pointer stops moving
+        if (now - state.pointer.lastSampleTime > 60) {
+          state.pointer.speedPxPerSec *= 0.85;
+          if (state.pointer.speedPxPerSec < 1) state.pointer.speedPxPerSec = 0;
+        }
+
+        // 2. Render Canvas
+        drawGrid();
+
+        if (state.mode === 'trail') {
+          const pts = state.trailPoints;
+          // Remove points older than 420ms
+          while (pts.length > 0 && now - pts[0].t > 420) {
+            pts.shift();
+          }
+
+          if (pts.length > 1) {
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            for (let i = 1; i < pts.length; i++) {
+              const p0 = pts[i - 1];
+              const p1 = pts[i];
+              const age = (now - p1.t) / 420;
+              const alpha = Math.max(0, 1 - age);
+              ctx.strokeStyle = `rgba(6, 182, 212, ${alpha.toFixed(3)})`;
+              ctx.lineWidth = 1.5 + alpha * 4.5;
+              ctx.beginPath();
+              ctx.moveTo(p0.x, p0.y);
+              ctx.lineTo(p1.x, p1.y);
+              ctx.stroke();
+            }
+          }
+          if (state.pointer.inside) {
+            drawCrosshair(state.pointer.x, state.pointer.y);
+          }
+        } else if (state.mode === 'jitter') {
+          const pts = state.jitterPoints;
+          if (pts.length > 0) {
+            // Crisp connecting line
+            ctx.strokeStyle = 'rgba(16, 185, 129, 0.75)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            for (let i = 0; i < pts.length; i++) {
+              const pt = pts[i];
+              if (i === 0 || pt.isNewStroke) {
+                ctx.moveTo(pt.x, pt.y);
+              } else {
+                ctx.lineTo(pt.x, pt.y);
+              }
+            }
+            ctx.stroke();
+
+            // Raw sample dots
+            ctx.fillStyle = '#38bdf8';
+            for (let i = 0; i < pts.length; i++) {
+              ctx.fillRect(pts[i].x - 1.5, pts[i].y - 1.5, 3, 3);
+            }
+          }
+          if (state.pointer.inside) {
+            drawCrosshair(state.pointer.x, state.pointer.y);
+          }
+        } else if (state.mode === 'target') {
+          const t = state.target;
+          if (t.pulse > 0) t.pulse = Math.max(0, t.pulse - 0.05);
+
+          // Outer pulse ring
+          if (t.pulse > 0) {
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, t.radius + (1 - t.pulse) * 18, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(6, 182, 212, ${(t.pulse * 0.6).toFixed(2)})`;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          // Target bullseye
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(6, 182, 212, 0.22)';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#06b6d4';
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, t.radius * 0.48, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.85)';
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, 3, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+        }
+
+        // 3. Throttled DOM telemetry updates (~30Hz for crisp readability without DOM thrash)
+        if (now - lastUiUpdate >= 32) {
+          lastUiUpdate = now;
+
+          els.statPos.textContent = `${Math.round(state.pointer.x)}, ${Math.round(state.pointer.y)}`;
+          els.statDelta.textContent = `${Math.round(state.pointer.dx)}, ${Math.round(state.pointer.dy)}`;
+          els.statHz.textContent = `${state.pointer.hz} Hz`;
+          els.statPeakSpeed.textContent = `${state.pointer.peakHz} Hz · ${Math.round(state.pointer.speedPxPerSec)} px/s`;
+          els.statType.textContent = state.pointer.type;
+
+          // Update Hold-Click Stability indicator
+          if (state.heldButtons.size > 0) {
+            const names = [];
+            let oldest = now;
+            for (const [b, startT] of state.heldButtons.entries()) {
+              names.push(BUTTON_NAMES[b]);
+              if (startT < oldest) oldest = startT;
+            }
+            els.holdBadge.classList.add('holding');
+            els.holdText.textContent = `Holding: ${names.join(' + ')} (Stable)`;
+            els.holdDuration.textContent = `${Math.round(now - oldest)} ms`;
+          } else {
+            els.holdBadge.classList.remove('holding');
+            els.holdText.textContent = 'Idle — Hold any button to test switch stability';
+            els.holdDuration.textContent = '0 ms';
+          }
+        }
+
+        requestAnimationFrame(renderLoop);
+      }
+
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>

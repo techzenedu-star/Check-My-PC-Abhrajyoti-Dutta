@@ -1,0 +1,2110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CPU &amp; Performance Diagnostic Suite</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚙️</text></svg>">
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & RESET
+       ========================================================================== */
+    :root {
+      --bg-base: #090d16;
+      --bg-panel: #111827;
+      --bg-panel-alt: #172033;
+      --bg-input: #0c1220;
+      --border-subtle: #1f2b42;
+      --border-bright: #334566;
+
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --cyan: #06b6d4;
+      --cyan-glow: rgba(6, 182, 212, 0.35);
+      --emerald: #10b981;
+      --emerald-glow: rgba(16, 185, 129, 0.32);
+      --amber: #f59e0b;
+      --amber-glow: rgba(245, 158, 11, 0.32);
+      --rose: #f43f5e;
+      --rose-glow: rgba(244, 63, 94, 0.38);
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.45;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+      font-family: var(--font-mono);
+    }
+
+    /* ==========================================================================
+       APP SHELL & TOP HEADER
+       ========================================================================== */
+    .app-shell {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 16px 20px 30px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 18px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.2), rgba(16, 185, 129, 0.2));
+      border: 1px solid rgba(6, 182, 212, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--cyan);
+      box-shadow: 0 0 18px var(--cyan-glow);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 1.06rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .topbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      transition: all 0.2s ease;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .status-pill[data-state="idle"] .status-dot {
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald-glow);
+    }
+    .status-pill[data-state="benchmarking"] {
+      color: #67e8f9;
+      border-color: rgba(6, 182, 212, 0.5);
+    }
+    .status-pill[data-state="benchmarking"] .status-dot {
+      background: var(--cyan);
+      box-shadow: 0 0 10px var(--cyan-glow);
+    }
+    .status-pill[data-state="stress"] {
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.55);
+    }
+    .status-pill[data-state="stress"] .status-dot {
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber-glow);
+    }
+    .status-pill[data-state="cooldown"] {
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.5);
+    }
+    .status-pill[data-state="cooldown"] .status-dot {
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald-glow);
+    }
+
+    .btn-stop-all {
+      appearance: none;
+      border: 1px solid rgba(244, 63, 94, 0.75);
+      background: linear-gradient(135deg, #e11d48, #be123c);
+      color: #fff;
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      padding: 9px 16px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 0 16px var(--rose-glow);
+      transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .btn-stop-all:hover {
+      filter: brightness(1.1);
+      box-shadow: 0 0 22px rgba(244, 63, 94, 0.55);
+    }
+
+    .btn-stop-all:active {
+      transform: translateY(1px);
+    }
+
+    /* ==========================================================================
+       CARDS & GRID LAYOUTS
+       ========================================================================== */
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 10px;
+    }
+
+    .card-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .accent-bar {
+      width: 4px;
+      height: 16px;
+      border-radius: 2px;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan-glow);
+    }
+    .accent-emerald { background: var(--emerald); box-shadow: 0 0 8px var(--emerald-glow); }
+    .accent-amber { background: var(--amber); box-shadow: 0 0 8px var(--amber-glow); }
+    .accent-rose { background: var(--rose); box-shadow: 0 0 8px var(--rose-glow); }
+
+    .card-hint {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    /* Buttons & Inputs */
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-bright);
+      background: var(--bg-panel-alt);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 8px 13px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      user-select: none;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #1f2c46;
+      border-color: var(--cyan);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: rgba(6, 182, 212, 0.16);
+      border-color: rgba(6, 182, 212, 0.65);
+      color: #67e8f9;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: rgba(6, 182, 212, 0.25);
+      box-shadow: 0 0 14px var(--cyan-glow);
+    }
+
+    .btn-amber {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.65);
+      color: #fcd34d;
+    }
+
+    .btn-amber:hover:not(:disabled) {
+      background: rgba(245, 158, 11, 0.25);
+      box-shadow: 0 0 14px var(--amber-glow);
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 0.74rem;
+    }
+
+    .pill-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill-btn {
+      appearance: none;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .pill-btn:hover {
+      border-color: var(--cyan);
+      color: var(--text-primary);
+    }
+
+    .pill-btn.active {
+      background: rgba(6, 182, 212, 0.18);
+      border-color: var(--cyan);
+      color: #67e8f9;
+    }
+
+    .pill-btn.active-amber {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: var(--amber);
+      color: #fcd34d;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #2d3d59;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 2px solid #090d16;
+      margin-top: -6px;
+      box-shadow: 0 0 10px var(--cyan-glow);
+    }
+
+    input[type="range"]::-moz-range-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #2d3d59;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 2px solid #090d16;
+      box-shadow: 0 0 10px var(--cyan-glow);
+    }
+
+    /* ==========================================================================
+       SECTION 1: SYSTEM & HARDWARE PROFILE CARDS
+       ========================================================================== */
+    .profile-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 1024px) {
+      .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .profile-grid { grid-template-columns: 1fr; }
+    }
+
+    .profile-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 13px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+    }
+
+    .profile-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .profile-value {
+      font-size: 1.08rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .profile-sub {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pressure-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      text-transform: uppercase;
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+    }
+
+    .pressure-badge.fair {
+      background: rgba(6, 182, 212, 0.16);
+      color: #67e8f9;
+      border-color: rgba(6, 182, 212, 0.45);
+    }
+
+    .pressure-badge.serious {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.5);
+    }
+
+    .pressure-badge.critical {
+      background: rgba(244, 63, 94, 0.18);
+      color: #fda4af;
+      border-color: rgba(244, 63, 94, 0.55);
+    }
+
+    .sandbox-note {
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      background: rgba(6, 182, 212, 0.06);
+      border: 1px solid rgba(6, 182, 212, 0.22);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ==========================================================================
+       SECTION 2: LIVE INTERACTIVE CPU DIE & PER-THREAD MONITOR
+       ========================================================================== */
+    .cpu-die-frame {
+      background: radial-gradient(circle at 50% 50%, #152036 0%, #0a0f1c 85%);
+      border: 2px solid var(--border-bright);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      position: relative;
+    }
+
+    .core-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+      gap: 10px;
+    }
+
+    .core-tile {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+      user-select: none;
+    }
+
+    .core-tile:hover {
+      border-color: var(--border-bright);
+    }
+
+    .core-tile.disabled {
+      opacity: 0.42;
+      border-style: dashed;
+    }
+
+    .core-tile.active {
+      border-color: var(--cyan);
+      box-shadow: 0 0 14px rgba(6, 182, 212, 0.28);
+    }
+
+    .core-tile.hot {
+      border-color: var(--emerald);
+      box-shadow: 0 0 16px rgba(16, 185, 129, 0.35);
+    }
+
+    .core-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+    }
+
+    .core-id {
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .core-state {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .core-tile.active .core-state { color: var(--cyan); }
+    .core-tile.hot .core-state { color: var(--emerald); }
+
+    .core-bar-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #172033;
+      overflow: hidden;
+    }
+
+    .core-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--emerald));
+      transition: width 0.12s linear;
+    }
+
+    .core-ops {
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      text-align: right;
+    }
+
+    /* ==========================================================================
+       MAIN TWO-COLUMN WORKBENCH (SECTIONS 3 & 4)
+       ========================================================================== */
+    .two-col-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 1040px) {
+      .two-col-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Section 3: Benchmark Suite */
+    .bench-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .progress-wrap {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.76rem;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: #172033;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--emerald));
+      transition: width 0.18s ease;
+    }
+
+    .score-cards {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 520px) {
+      .score-cards { grid-template-columns: 1fr; }
+    }
+
+    .score-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .score-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .score-title {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      font-weight: 700;
+    }
+
+    .score-pts {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: var(--cyan);
+    }
+
+    .score-pts.multi { color: var(--emerald); }
+
+    .subtest-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 8px;
+      font-size: 0.72rem;
+    }
+
+    .subtest-row {
+      display: flex;
+      justify-content: space-between;
+      color: var(--text-secondary);
+    }
+
+    .bench-summary-bar {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.78rem;
+    }
+
+    .tier-badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      background: rgba(6, 182, 212, 0.16);
+      color: #67e8f9;
+      border: 1px solid rgba(6, 182, 212, 0.45);
+    }
+
+    /* Section 4: Stress Test & Throttling Detector */
+    .stress-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .control-row {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .control-label {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .throttle-panel {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 520px) {
+      .throttle-panel { grid-template-columns: 1fr; }
+    }
+
+    .throttle-stat {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .throttle-val {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .throttle-status-bar {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.8rem;
+    }
+
+    .throttle-pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+    }
+
+    .throttle-pill.dip {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.5);
+    }
+
+    .throttle-pill.throttling {
+      background: rgba(244, 63, 94, 0.18);
+      color: #fda4af;
+      border-color: rgba(244, 63, 94, 0.55);
+    }
+
+    /* ==========================================================================
+       SECTION 5: REAL-TIME HiDPI CANVAS TELEMETRY
+       ========================================================================== */
+    .telemetry-header-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.78rem;
+    }
+
+    .canvas-container {
+      position: relative;
+      width: 100%;
+      height: 240px;
+      background: #070b13;
+      border: 1px solid var(--border-bright);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    #telemetryCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ==========================================================================
+       SECTION 6: DIAGNOSTIC EVENT LOG & EXPORT
+       ========================================================================== */
+    .log-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      max-height: 165px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+    }
+
+    .log-entry {
+      display: flex;
+      gap: 10px;
+      color: var(--text-secondary);
+      border-bottom: 1px solid rgba(31, 43, 66, 0.45);
+      padding-bottom: 4px;
+    }
+
+    .log-entry:last-child { border-bottom: none; padding-bottom: 0; }
+    .log-time { color: var(--text-muted); flex-shrink: 0; }
+    .log-msg.info { color: var(--cyan); }
+    .log-msg.ok { color: var(--emerald); }
+    .log-msg.warn { color: var(--amber); }
+    .log-msg.err { color: var(--rose); }
+      .topbar .brand { margin-right: auto; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ====================================================================
+         TOP HEADER BAR
+         ==================================================================== -->
+    <header class="topbar">
+      <a href="index.html" style="flex:none;padding:6px 12px;border:1px solid rgba(148,163,184,.35);border-radius:8px;color:#e2e8f0;text-decoration:none;font:600 13px system-ui,sans-serif">← All Tools</a>
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+            <rect x="9" y="9" width="6" height="6"></rect>
+            <line x1="9" y1="1" x2="9" y2="4"></line>
+            <line x1="15" y1="1" x2="15" y2="4"></line>
+            <line x1="9" y1="20" x2="9" y2="23"></line>
+            <line x1="15" y1="20" x2="15" y2="23"></line>
+            <line x1="20" y1="9" x2="23" y2="9"></line>
+            <line x1="20" y1="14" x2="23" y2="14"></line>
+            <line x1="1" y1="9" x2="4" y2="9"></line>
+            <line x1="1" y1="14" x2="4" y2="14"></line>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">CPU &amp; Performance Diagnostic Suite</div>
+          <div class="brand-sub">Isolated Blob Web Workers • Single/Multi-Core Benchmarks • Thermal Throttling Detector</div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div id="statusPill" class="status-pill" data-state="idle">
+          <span class="status-dot"></span>
+          <span id="statusText">Idle</span>
+        </div>
+        <button id="btnStopAll" class="btn-stop-all" type="button" title="Shortcut: Escape">
+          ■ STOP ALL
+        </button>
+      </div>
+    </header>
+
+    <!-- ====================================================================
+         SECTION 1: SYSTEM & HARDWARE PROFILE CARDS
+         ==================================================================== -->
+    <section aria-label="System and Hardware Profile">
+      <div class="profile-grid">
+        <div class="profile-card">
+          <span class="profile-label">Logical Cores / Threads</span>
+          <div class="profile-value tabular">
+            <span id="hwCores">--</span>
+            <span style="font-size: 0.78rem; color: var(--cyan); font-weight: 600;">Threads</span>
+          </div>
+          <span class="profile-sub" id="hwCoresSub">navigator.hardwareConcurrency</span>
+        </div>
+
+        <div class="profile-card">
+          <span class="profile-label">Compute Pressure State</span>
+          <div class="profile-value">
+            <span id="pressureBadge" class="pressure-badge">nominal</span>
+          </div>
+          <span class="profile-sub" id="pressureSub">W3C Compute Pressure API</span>
+        </div>
+
+        <div class="profile-card">
+          <span class="profile-label">Platform &amp; Architecture</span>
+          <div class="profile-value tabular" id="hwPlatform" style="font-size: 0.96rem;">Detecting...</div>
+          <span class="profile-sub" id="hwArchSub">High-Entropy UA / Platform</span>
+        </div>
+
+        <div class="profile-card">
+          <span class="profile-label">Memory &amp; GPU Context</span>
+          <div class="profile-value tabular" id="hwMem" style="font-size: 0.96rem;">Detecting...</div>
+          <span class="profile-sub" id="hwGpu" title="">WebGL Renderer</span>
+        </div>
+      </div>
+
+      <div class="sandbox-note" style="margin-top: 10px;">
+        <span style="color: var(--cyan); font-weight: 700;">ℹ</span>
+        <span>Web browsers sandbox direct CPU temperature &amp; GHz hardware sensors. This diagnostic suite measures real multi-thread computational throughput, thermal throttling drop-off, W3C compute pressure, and main-thread frame smoothness.</span>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         SECTION 2: LIVE INTERACTIVE CPU DIE & PER-THREAD MONITOR
+         ==================================================================== -->
+    <section class="card" aria-label="Live Interactive CPU Die and Per-Thread Monitor">
+      <div class="card-header">
+        <h2 class="card-title"><span class="accent-bar"></span>Live CPU Die &amp; Per-Thread Monitor</h2>
+        <span class="card-hint" id="dieHint">Click any core tile while idle to toggle thread enable/disable</span>
+      </div>
+      <div class="cpu-die-frame">
+        <div id="coreGrid" class="core-grid"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         SECTIONS 3 & 4: BENCHMARK SUITE & STRESS TESTER
+         ==================================================================== -->
+    <div class="two-col-grid">
+      <!-- SECTION 3: SINGLE-CORE & MULTI-CORE BENCHMARK SUITE -->
+      <section class="card" aria-label="Single-Core and Multi-Core Benchmark Suite">
+        <div class="card-header">
+          <h2 class="card-title"><span class="accent-bar accent-emerald"></span>Single &amp; Multi-Core Benchmark</h2>
+          <span class="card-hint">3 Real Compute Kernels (Blob Workers)</span>
+        </div>
+
+        <div class="bench-actions">
+          <button id="btnBenchFull" class="btn btn-primary" type="button">▶ Run Full Benchmark</button>
+          <button id="btnBenchSingle" class="btn" type="button">Single-Core Only</button>
+          <button id="btnBenchMulti" class="btn" type="button">Multi-Core Only</button>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-meta">
+            <span id="benchStage" style="color: var(--text-secondary);">Ready to benchmark</span>
+            <span id="benchPct" class="tabular" style="color: var(--cyan); font-weight: 700;">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="benchProgressFill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="score-cards">
+          <!-- Single-Core Score -->
+          <div class="score-box">
+            <div class="score-header">
+              <span class="score-title">Single-Core</span>
+              <span id="scTotal" class="score-pts tabular">--</span>
+            </div>
+            <div class="subtest-list tabular">
+              <div class="subtest-row"><span>Integer &amp; Prime Sieve</span><span id="scPrime">--</span></div>
+              <div class="subtest-row"><span>FPU &amp; Matrix Math</span><span id="scFpu">--</span></div>
+              <div class="subtest-row"><span>Crypto Bit-Mixing</span><span id="scHash">--</span></div>
+            </div>
+          </div>
+
+          <!-- Multi-Core Score -->
+          <div class="score-box">
+            <div class="score-header">
+              <span class="score-title">Multi-Core</span>
+              <span id="mcTotal" class="score-pts multi tabular">--</span>
+            </div>
+            <div class="subtest-list tabular">
+              <div class="subtest-row"><span>Integer &amp; Prime Sieve</span><span id="mcPrime">--</span></div>
+              <div class="subtest-row"><span>FPU &amp; Matrix Math</span><span id="mcFpu">--</span></div>
+              <div class="subtest-row"><span>Crypto Bit-Mixing</span><span id="mcHash">--</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bench-summary-bar">
+          <div>
+            <span style="color: var(--text-secondary);">Scaling Efficiency:</span>
+            <strong id="benchScaling" class="tabular" style="color: var(--emerald); margin-left: 6px;">--</strong>
+          </div>
+          <span id="benchTier" class="tier-badge">Tier: Untested</span>
+        </div>
+      </section>
+
+      <!-- SECTION 4: CPU STRESS TEST & THERMAL THROTTLING DETECTOR -->
+      <section class="card" aria-label="CPU Stress Test and Thermal Throttling Detector">
+        <div class="card-header">
+          <h2 class="card-title"><span class="accent-bar accent-amber"></span>Stress Test &amp; Thermal Throttling</h2>
+          <span id="stressCountdown" class="tabular" style="font-size: 0.82rem; color: var(--amber); font-weight: 700;">Ready</span>
+        </div>
+
+        <div class="stress-controls">
+          <div class="control-row">
+            <span class="control-label">Active Threads</span>
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <input id="threadSlider" type="range" min="1" max="8" value="8" style="width: 140px;" aria-label="Thread Count" />
+              <span id="threadSliderVal" class="tabular" style="color: var(--cyan); font-weight: 700; min-width: 68px; text-align: right;">8 / 8</span>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <span class="control-label">Target Load Intensity</span>
+            <div class="pill-group" id="loadGroup">
+              <button class="pill-btn" data-load="25" type="button">25%</button>
+              <button class="pill-btn" data-load="50" type="button">50%</button>
+              <button class="pill-btn" data-load="75" type="button">75%</button>
+              <button class="pill-btn active-amber" data-load="100" type="button">100% Burn</button>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <span class="control-label">Duration</span>
+            <div class="pill-group" id="durGroup">
+              <button class="pill-btn active" data-dur="30" type="button">30s</button>
+              <button class="pill-btn" data-dur="60" type="button">60s</button>
+              <button class="pill-btn" data-dur="120" type="button">120s</button>
+              <button class="pill-btn" data-dur="0" type="button">Continuous</button>
+            </div>
+          </div>
+
+          <button id="btnStressToggle" class="btn btn-amber" type="button" style="width: 100%; padding: 10px;">
+            🔥 Start CPU Stress Test
+          </button>
+        </div>
+
+        <div class="throttle-panel tabular">
+          <div class="throttle-stat">
+            <span class="profile-label">Peak Throughput</span>
+            <span id="statPeakMops" class="throttle-val" style="color: var(--cyan);">0.00 Mops/s</span>
+          </div>
+          <div class="throttle-stat">
+            <span class="profile-label">Current Rolling</span>
+            <span id="statCurrMops" class="throttle-val" style="color: var(--emerald);">0.00 Mops/s</span>
+          </div>
+          <div class="throttle-stat">
+            <span class="profile-label">Thermal Stability</span>
+            <span id="statStability" class="throttle-val">100.0%</span>
+          </div>
+        </div>
+
+        <div class="throttle-status-bar">
+          <span style="color: var(--text-secondary);">Throttling Analysis:</span>
+          <span id="throttlePill" class="throttle-pill">Stable</span>
+        </div>
+      </section>
+    </div>
+
+    <!-- ====================================================================
+         SECTION 5: REAL-TIME HiDPI CANVAS TELEMETRY
+         ==================================================================== -->
+    <section class="card" aria-label="Real-Time Telemetry Graphs">
+      <div class="card-header">
+        <h2 class="card-title"><span class="accent-bar"></span>Real-Time HiDPI Telemetry</h2>
+        <div class="telemetry-header-stats tabular">
+          <span>Throughput: <strong id="liveMops" style="color: var(--cyan);">0.00 Mops/s</strong></span>
+          <span>Main-Thread FPS: <strong id="liveFps" style="color: var(--emerald);">60 fps</strong></span>
+          <span>Event-Loop Latency: <strong id="liveLatency" style="color: var(--amber);">0.0 ms</strong></span>
+        </div>
+      </div>
+
+      <div class="canvas-container" id="canvasContainer">
+        <canvas id="telemetryCanvas"></canvas>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         SECTION 6: DIAGNOSTIC EVENT LOG & REPORT EXPORT
+         ==================================================================== -->
+    <section class="card" aria-label="Diagnostic Event Log and Export">
+      <div class="card-header">
+        <h2 class="card-title"><span class="accent-bar accent-rose"></span>Diagnostic Event Log</h2>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button id="btnCopyReport" class="btn btn-sm btn-primary" type="button">📋 Copy Diagnostic Report</button>
+          <button id="btnResetAll" class="btn btn-sm" type="button">↺ Reset All</button>
+        </div>
+      </div>
+      <div id="eventLog" class="log-box"></div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ==========================================================================
+         1. INLINE BLOB WEB WORKER SOURCE (ZERO EXTERNAL DEPENDENCIES)
+         ========================================================================== */
+      const WORKER_CODE = `
+        'use strict';
+        let running = false;
+
+        // Kernel 1: Integer & Prime Sieve (Sieve of Eratosthenes + bitwise count)
+        function runPrimeSieve(limit) {
+          const sieve = new Uint8Array(limit + 1);
+          let count = 0;
+          for (let i = 2; i * i <= limit; i++) {
+            if (sieve[i] === 0) {
+              for (let j = i * i; j <= limit; j += i) sieve[j] = 1;
+            }
+          }
+          for (let i = 2; i <= limit; i++) {
+            if (sieve[i] === 0) count++;
+          }
+          return count;
+        }
+
+        // Kernel 2: Floating-Point & Matrix Math (dense FPU trig & matrix ops)
+        function runFpuMatrix(size) {
+          let acc = 0.0;
+          const n = size;
+          const a = new Float64Array(n * n);
+          const b = new Float64Array(n * n);
+          for (let i = 0; i < n * n; i++) {
+            a[i] = Math.sin(i * 0.013) * 1.5 + 0.5;
+            b[i] = Math.cos(i * 0.017) * 1.5 - 0.5;
+          }
+          for (let r = 0; r < n; r++) {
+            for (let c = 0; c < n; c++) {
+              let sum = 0.0;
+              for (let k = 0; k < n; k++) {
+                sum += a[r * n + k] * b[k * n + c];
+              }
+              acc += Math.sqrt(Math.abs(sum) + 1.0);
+            }
+          }
+          return acc;
+        }
+
+        // Kernel 3: Cryptographic Hashing / 32-bit Bit-Mixing Rounds
+        function runCryptoMix(rounds) {
+          let h0 = 0x6a09e667 | 0;
+          let h1 = 0xbb67ae85 | 0;
+          let h2 = 0x3c6ef372 | 0;
+          let h3 = 0xa54ff53a | 0;
+          for (let i = 0; i < rounds; i++) {
+            const s1 = ((h2 >>> 6) | (h2 << 26)) ^ ((h2 >>> 11) | (h2 << 21)) ^ ((h2 >>> 25) | (h2 << 7));
+            const ch = (h2 & h3) ^ (~h2 & h0);
+            const t1 = (h3 + s1 + ch + 0x428a2f98 + i) | 0;
+            const s0 = ((h0 >>> 2) | (h0 << 30)) ^ ((h0 >>> 13) | (h0 << 19)) ^ ((h0 >>> 22) | (h0 << 10));
+            const maj = (h0 & h1) ^ (h0 & h2) ^ (h1 & h2);
+            const t2 = (s0 + maj) | 0;
+            h3 = h2;
+            h2 = h1;
+            h1 = (h0 + t1) | 0;
+            h0 = (t1 + t2) | 0;
+          }
+          return (h0 ^ h1 ^ h2 ^ h3) >>> 0;
+        }
+
+        self.onmessage = function(e) {
+          const msg = e.data;
+          if (msg.cmd === 'benchmark') {
+            const durationMs = msg.durationMs || 1200;
+            const kernel = msg.kernel;
+            const start = performance.now();
+            let ops = 0;
+            let sink = 0;
+
+            if (kernel === 'prime') {
+              while (performance.now() - start < durationMs) {
+                sink ^= runPrimeSieve(45000);
+                ops += 45000;
+              }
+            } else if (kernel === 'fpu') {
+              while (performance.now() - start < durationMs) {
+                sink += runFpuMatrix(36);
+                ops += 36 * 36 * 36;
+              }
+            } else if (kernel === 'hash') {
+              while (performance.now() - start < durationMs) {
+                sink ^= runCryptoMix(60000);
+                ops += 60000;
+              }
+            }
+            const elapsed = Math.max(1, performance.now() - start);
+            self.postMessage({
+              type: 'benchResult',
+              coreId: msg.coreId,
+              kernel,
+              ops,
+              elapsed,
+              opsPerSec: (ops / elapsed) * 1000,
+              sink
+            });
+          } else if (msg.cmd === 'stress') {
+            running = true;
+            const coreId = msg.coreId;
+            const loadPct = Math.max(5, Math.min(100, msg.loadPct || 100));
+            const windowMs = 50;
+            const workMs = (windowMs * loadPct) / 100;
+            const sleepMs = windowMs - workMs;
+
+            let reportStart = performance.now();
+            let windowOps = 0;
+            let sink = 0;
+
+            function stressSlice() {
+              if (!running) return;
+              const sliceStart = performance.now();
+              while (performance.now() - sliceStart < workMs) {
+                sink ^= runCryptoMix(12000);
+                windowOps += 12000;
+              }
+
+              const now = performance.now();
+              if (now - reportStart >= 450) {
+                const elapsed = now - reportStart;
+                const opsPerSec = (windowOps / elapsed) * 1000;
+                self.postMessage({
+                  type: 'stressTelemetry',
+                  coreId,
+                  opsPerSec,
+                  loadPct,
+                  sink
+                });
+                reportStart = now;
+                windowOps = 0;
+              }
+
+              if (running) {
+                if (sleepMs >= 2) {
+                  setTimeout(stressSlice, sleepMs);
+                } else {
+                  setTimeout(stressSlice, 0);
+                }
+              }
+            }
+            stressSlice();
+          } else if (msg.cmd === 'stop') {
+            running = false;
+          }
+        };
+      `;
+
+      /* ==========================================================================
+         2. APPLICATION STATE & DOM REFERENCES
+         ========================================================================== */
+      const CORE_COUNT = Math.max(1, Math.min(64, navigator.hardwareConcurrency || 4));
+      const MAX_LOG = 20;
+
+      const state = {
+        mode: 'idle', // 'idle' | 'benchmarking' | 'stress' | 'cooldown'
+        workers: [],
+        workerUrls: [],
+        coreEnabled: Array(CORE_COUNT).fill(true),
+        coreOps: Array(CORE_COUNT).fill(0),       // ops/s per core
+        coreLoad: Array(CORE_COUNT).fill(0),      // 0..100 visual load
+        corePeakOps: 1,
+
+        // Benchmark results
+        bench: {
+          single: { prime: 0, fpu: 0, hash: 0, total: 0 },
+          multi: { prime: 0, fpu: 0, hash: 0, total: 0 },
+          scaling: null,
+          tier: 'Untested'
+        },
+
+        // Stress test state
+        stress: {
+          threads: CORE_COUNT,
+          loadPct: 100,
+          durationSec: 30,
+          startTime: 0,
+          timerId: null,
+          sampleTimerId: null,
+          peakMops: 0,
+          rollingMops: 0,
+          stabilityPct: 100,
+          status: 'Stable',
+          recentSamples: []
+        },
+
+        // Hardware profile
+        hw: {
+          cores: CORE_COUNT,
+          pressureApiSupported: false,
+          pressureState: 'nominal',
+          platform: 'Unknown',
+          arch: 'Unknown',
+          memory: 'Unavailable',
+          gpu: 'Unavailable'
+        },
+
+        // Telemetry history for HiDPI canvas
+        telemetry: {
+          mopsHistory: Array(90).fill(0),
+          frameMsHistory: Array(90).fill(16.6),
+          peakGraphMops: 1,
+          fps: 60,
+          latencyMs: 0,
+          lastFrameTime: performance.now(),
+          frameCount: 0,
+          fpsWindowStart: performance.now()
+        }
+      };
+
+      const els = {
+        statusPill: document.getElementById('statusPill'),
+        statusText: document.getElementById('statusText'),
+        btnStopAll: document.getElementById('btnStopAll'),
+
+        hwCores: document.getElementById('hwCores'),
+        pressureBadge: document.getElementById('pressureBadge'),
+        pressureSub: document.getElementById('pressureSub'),
+        hwPlatform: document.getElementById('hwPlatform'),
+        hwArchSub: document.getElementById('hwArchSub'),
+        hwMem: document.getElementById('hwMem'),
+        hwGpu: document.getElementById('hwGpu'),
+
+        coreGrid: document.getElementById('coreGrid'),
+        btnBenchFull: document.getElementById('btnBenchFull'),
+        btnBenchSingle: document.getElementById('btnBenchSingle'),
+        btnBenchMulti: document.getElementById('btnBenchMulti'),
+        benchStage: document.getElementById('benchStage'),
+        benchPct: document.getElementById('benchPct'),
+        benchProgressFill: document.getElementById('benchProgressFill'),
+        scTotal: document.getElementById('scTotal'),
+        scPrime: document.getElementById('scPrime'),
+        scFpu: document.getElementById('scFpu'),
+        scHash: document.getElementById('scHash'),
+        mcTotal: document.getElementById('mcTotal'),
+        mcPrime: document.getElementById('mcPrime'),
+        mcFpu: document.getElementById('mcFpu'),
+        mcHash: document.getElementById('mcHash'),
+        benchScaling: document.getElementById('benchScaling'),
+        benchTier: document.getElementById('benchTier'),
+
+        threadSlider: document.getElementById('threadSlider'),
+        threadSliderVal: document.getElementById('threadSliderVal'),
+        loadGroup: document.getElementById('loadGroup'),
+        durGroup: document.getElementById('durGroup'),
+        btnStressToggle: document.getElementById('btnStressToggle'),
+        stressCountdown: document.getElementById('stressCountdown'),
+        statPeakMops: document.getElementById('statPeakMops'),
+        statCurrMops: document.getElementById('statCurrMops'),
+        statStability: document.getElementById('statStability'),
+        throttlePill: document.getElementById('throttlePill'),
+
+        liveMops: document.getElementById('liveMops'),
+        liveFps: document.getElementById('liveFps'),
+        liveLatency: document.getElementById('liveLatency'),
+        canvasContainer: document.getElementById('canvasContainer'),
+        canvas: document.getElementById('telemetryCanvas'),
+
+        eventLog: document.getElementById('eventLog'),
+        btnCopyReport: document.getElementById('btnCopyReport'),
+        btnResetAll: document.getElementById('btnResetAll')
+      };
+
+      /* ==========================================================================
+         3. LOGGING & STATUS HELPERS
+         ========================================================================== */
+      const logEntries = [];
+
+      function addLog(message, level = 'info') {
+        const now = new Date();
+        const ts = now.toTimeString().split(' ')[0];
+        logEntries.unshift({ ts, message, level });
+        if (logEntries.length > MAX_LOG) logEntries.pop();
+
+        const frag = document.createDocumentFragment();
+        for (const item of logEntries) {
+          const row = document.createElement('div');
+          row.className = 'log-entry';
+          row.innerHTML = `<span class="log-time">[${item.ts}]</span><span class="log-msg ${item.level}">${item.message}</span>`;
+          frag.appendChild(row);
+        }
+        els.eventLog.innerHTML = '';
+        els.eventLog.appendChild(frag);
+      }
+
+      function setAppState(newState, label) {
+        state.mode = newState;
+        els.statusPill.dataset.state = newState;
+        els.statusText.textContent = label || (newState.charAt(0).toUpperCase() + newState.slice(1));
+
+        const busy = newState === 'benchmarking' || newState === 'stress';
+        els.btnBenchFull.disabled = busy;
+        els.btnBenchSingle.disabled = busy;
+        els.btnBenchMulti.disabled = busy;
+        els.threadSlider.disabled = busy;
+      }
+
+      /* ==========================================================================
+         4. SECTION 1: HARDWARE PROFILE & COMPUTE PRESSURE API
+         ========================================================================== */
+      async function detectHardware() {
+        els.hwCores.textContent = CORE_COUNT;
+
+        // Platform & Architecture
+        try {
+          if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
+            const ua = await navigator.userAgentData.getHighEntropyValues(['architecture', 'bitness', 'platform']);
+            const plat = ua.platform || navigator.platform || 'Unknown OS';
+            const arch = ua.architecture ? `${ua.architecture} (${ua.bitness || '64'}-bit)` : 'Standard Arch';
+            state.hw.platform = plat;
+            state.hw.arch = arch;
+            els.hwPlatform.textContent = plat;
+            els.hwArchSub.textContent = arch;
+          } else {
+            throw new Error('No UAData');
+          }
+        } catch (_) {
+          const plat = navigator.platform || 'Web Platform';
+          state.hw.platform = plat;
+          state.hw.arch = /x86_64|Win64|WOW64|amd64/i.test(navigator.userAgent) ? 'x86_64 (64-bit)' : /arm|aarch64/i.test(navigator.userAgent) ? 'ARM' : 'Browser Sandbox';
+          els.hwPlatform.textContent = plat;
+          els.hwArchSub.textContent = state.hw.arch;
+        }
+
+        // Memory & JS Heap
+        const memParts = [];
+        if (navigator.deviceMemory) memParts.push(`${navigator.deviceMemory} GB RAM`);
+        if (performance && performance.memory) {
+          const usedMb = Math.round(performance.memory.usedJSHeapSize / (1024 * 1024));
+          const limitMb = Math.round(performance.memory.jsHeapSizeLimit / (1024 * 1024));
+          memParts.push(`Heap ${usedMb}/${limitMb} MB`);
+        }
+        state.hw.memory = memParts.length ? memParts.join(' · ') : 'Sandboxed';
+        els.hwMem.textContent = state.hw.memory;
+
+        // WebGL GPU Context
+        try {
+          const c = document.createElement('canvas');
+          const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+          if (gl) {
+            const ext = gl.getExtension('WEBGL_debug_renderer_info');
+            const renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+            state.hw.gpu = renderer || 'WebGL GPU';
+          }
+        } catch (_) {
+          state.hw.gpu = 'WebGL Unavailable';
+        }
+        els.hwGpu.textContent = state.hw.gpu;
+        els.hwGpu.title = state.hw.gpu;
+
+        // W3C Compute Pressure API
+        try {
+          if (typeof PressureObserver !== 'undefined') {
+            const observer = new PressureObserver((records) => {
+              const last = records[records.length - 1];
+              if (last && last.state) {
+                state.hw.pressureApiSupported = true;
+                state.hw.pressureState = last.state;
+                updatePressureBadge(last.state, 'W3C Compute Pressure API');
+              }
+            });
+            await observer.observe('cpu', { sampleInterval: 1000 });
+            state.hw.pressureApiSupported = true;
+            addLog('W3C Compute Pressure API connected.', 'ok');
+          } else {
+            throw new Error('Unsupported');
+          }
+        } catch (_) {
+          state.hw.pressureApiSupported = false;
+          els.pressureSub.textContent = 'Unavailable (Event-Loop Fallback)';
+        }
+      }
+
+      function updatePressureBadge(level, subText) {
+        els.pressureBadge.textContent = level;
+        els.pressureBadge.className = `pressure-badge ${level}`;
+        if (subText) els.pressureSub.textContent = subText;
+      }
+
+      /* ==========================================================================
+         5. SECTION 2: LIVE INTERACTIVE CPU DIE & PER-THREAD MONITOR
+         ========================================================================== */
+      const coreTileEls = [];
+
+      function buildCpuDie() {
+        els.coreGrid.innerHTML = '';
+        coreTileEls.length = 0;
+
+        for (let i = 0; i < CORE_COUNT; i++) {
+          const tile = document.createElement('div');
+          tile.className = 'core-tile';
+          tile.dataset.core = i;
+          tile.innerHTML = `
+            <div class="core-top">
+              <span class="core-id">CORE ${i}</span>
+              <span class="core-state" id="coreState-${i}">IDLE</span>
+            </div>
+            <div class="core-bar-track">
+              <div class="core-bar-fill" id="coreBar-${i}"></div>
+            </div>
+            <div class="core-ops tabular" id="coreOps-${i}">0 kOps/s</div>
+          `;
+
+          tile.addEventListener('click', () => {
+            if (state.mode !== 'idle') return;
+            const enabledCount = state.coreEnabled.filter(Boolean).length;
+            if (state.coreEnabled[i] && enabledCount <= 1) return; // Keep at least 1 core enabled
+            state.coreEnabled[i] = !state.coreEnabled[i];
+            tile.classList.toggle('disabled', !state.coreEnabled[i]);
+            document.getElementById(`coreState-${i}`).textContent = state.coreEnabled[i] ? 'IDLE' : 'OFF';
+
+            // Sync thread slider
+            const newCount = state.coreEnabled.filter(Boolean).length;
+            state.stress.threads = newCount;
+            els.threadSlider.value = newCount;
+            els.threadSliderVal.textContent = `${newCount} / ${CORE_COUNT}`;
+          });
+
+          els.coreGrid.appendChild(tile);
+          coreTileEls.push({
+            tile,
+            stateEl: tile.querySelector(`#coreState-${i}`),
+            barEl: tile.querySelector(`#coreBar-${i}`),
+            opsEl: tile.querySelector(`#coreOps-${i}`)
+          });
+        }
+
+        // Configure thread slider bounds
+        els.threadSlider.max = CORE_COUNT;
+        els.threadSlider.value = CORE_COUNT;
+        els.threadSliderVal.textContent = `${CORE_COUNT} / ${CORE_COUNT}`;
+      }
+
+      /* ==========================================================================
+         6. WORKER LIFECYCLE MANAGEMENT (CLEAN TERMINATION & URL REVOCATION)
+         ========================================================================== */
+      function spawnWorker() {
+        const blob = new Blob([WORKER_CODE], { type: 'application/javascript' });
+        const url = URL.createObjectURL(blob);
+        const worker = new Worker(url);
+        state.workers.push(worker);
+        state.workerUrls.push(url);
+        return worker;
+      }
+
+      function terminateAllWorkers() {
+        for (const w of state.workers) {
+          try { w.postMessage({ cmd: 'stop' }); } catch (_) {}
+          try { w.terminate(); } catch (_) {}
+        }
+        for (const u of state.workerUrls) {
+          try { URL.revokeObjectURL(u); } catch (_) {}
+        }
+        state.workers.length = 0;
+        state.workerUrls.length = 0;
+
+        if (state.stress.timerId) {
+          clearInterval(state.stress.timerId);
+          state.stress.timerId = null;
+        }
+        if (state.stress.sampleTimerId) {
+          clearInterval(state.stress.sampleTimerId);
+          state.stress.sampleTimerId = null;
+        }
+
+        state.coreOps.fill(0);
+        state.coreLoad.fill(0);
+      }
+
+      function stopAll(reason = 'Stopped by user.') {
+        const wasRunning = state.mode === 'benchmarking' || state.mode === 'stress';
+        terminateAllWorkers();
+
+        els.btnStressToggle.textContent = '🔥 Start CPU Stress Test';
+        els.stressCountdown.textContent = 'Ready';
+
+        if (wasRunning) {
+          setAppState('cooldown', 'Cooldown');
+          addLog(reason, 'warn');
+          setTimeout(() => {
+            if (state.mode === 'cooldown') setAppState('idle', 'Idle');
+          }, 1800);
+        } else {
+          setAppState('idle', 'Idle');
+        }
+      }
+
+      els.btnStopAll.addEventListener('click', () => stopAll('Emergency STOP ALL triggered.'));
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') stopAll('Stopped via Escape key.');
+      });
+
+      /* ==========================================================================
+         7. SECTION 3: SINGLE-CORE & MULTI-CORE BENCHMARK SUITE
+         ========================================================================== */
+      function runKernelOnCores(kernel, coreIds, durationMs = 1100) {
+        return new Promise((resolve) => {
+          let completed = 0;
+          let totalOpsPerSec = 0;
+
+          coreIds.forEach((cid) => {
+            const w = spawnWorker();
+            state.coreLoad[cid] = 100;
+            w.onmessage = (e) => {
+              if (e.data.type === 'benchResult') {
+                const ops = e.data.opsPerSec;
+                state.coreOps[cid] = ops;
+                if (ops > state.corePeakOps) state.corePeakOps = ops;
+                totalOpsPerSec += ops;
+                completed++;
+                if (completed === coreIds.length) {
+                  terminateAllWorkers();
+                  resolve(totalOpsPerSec);
+                }
+              }
+            };
+            w.postMessage({ cmd: 'benchmark', coreId: cid, kernel, durationMs });
+          });
+        });
+      }
+
+      function updateBenchmarkUI() {
+        const sc = state.bench.single;
+        const mc = state.bench.multi;
+
+        els.scPrime.textContent = sc.prime ? `${sc.prime} pts` : '--';
+        els.scFpu.textContent = sc.fpu ? `${sc.fpu} pts` : '--';
+        els.scHash.textContent = sc.hash ? `${sc.hash} pts` : '--';
+        els.scTotal.textContent = sc.total ? sc.total.toLocaleString() : '--';
+
+        els.mcPrime.textContent = mc.prime ? `${mc.prime} pts` : '--';
+        els.mcFpu.textContent = mc.fpu ? `${mc.fpu} pts` : '--';
+        els.mcHash.textContent = mc.hash ? `${mc.hash} pts` : '--';
+        els.mcTotal.textContent = mc.total ? mc.total.toLocaleString() : '--';
+
+        if (sc.total > 0 && mc.total > 0) {
+          const activeCores = state.coreEnabled.filter(Boolean).length;
+          const speedup = mc.total / sc.total;
+          const eff = Math.min(100, (speedup / activeCores) * 100);
+          state.bench.scaling = `${speedup.toFixed(2)}x speedup / ${eff.toFixed(0)}% efficiency`;
+          els.benchScaling.textContent = state.bench.scaling;
+        } else {
+          els.benchScaling.textContent = '--';
+        }
+
+        const refScore = mc.total || (sc.total * CORE_COUNT);
+        if (refScore > 0) {
+          let tier = 'Entry';
+          if (refScore >= 14000) tier = 'Enthusiast / Workstation';
+          else if (refScore >= 8000) tier = 'High-Performance';
+          else if (refScore >= 3500) tier = 'Mid-Range';
+          state.bench.tier = tier;
+          els.benchTier.textContent = `Tier: ${tier}`;
+        }
+      }
+
+      async function executeBenchmark(runSingle, runMulti) {
+        if (state.mode !== 'idle' && state.mode !== 'cooldown') return;
+        terminateAllWorkers();
+        setAppState('benchmarking', 'Benchmarking');
+
+        const activeCores = state.coreEnabled.map((en, i) => (en ? i : -1)).filter((i) => i >= 0);
+        const steps = [];
+        if (runSingle) {
+          steps.push({ mode: 'single', kernel: 'prime', label: 'Single-Core: Integer & Prime Sieve', scale: 1 / 16000 });
+          steps.push({ mode: 'single', kernel: 'fpu', label: 'Single-Core: FPU & Matrix Math', scale: 1 / 22000 });
+          steps.push({ mode: 'single', kernel: 'hash', label: 'Single-Core: Crypto Bit-Mixing', scale: 1 / 28000 });
+        }
+        if (runMulti) {
+          steps.push({ mode: 'multi', kernel: 'prime', label: `Multi-Core (${activeCores.length}T): Integer & Prime Sieve`, scale: 1 / 16000 });
+          steps.push({ mode: 'multi', kernel: 'fpu', label: `Multi-Core (${activeCores.length}T): FPU & Matrix Math`, scale: 1 / 22000 });
+          steps.push({ mode: 'multi', kernel: 'hash', label: `Multi-Core (${activeCores.length}T): Crypto Bit-Mixing`, scale: 1 / 28000 });
+        }
+
+        addLog(`Started ${runSingle && runMulti ? 'Full' : runSingle ? 'Single-Core' : 'Multi-Core'} Benchmark.`, 'info');
+
+        for (let i = 0; i < steps.length; i++) {
+          if (state.mode !== 'benchmarking') return;
+          const st = steps[i];
+          const pct = Math.round((i / steps.length) * 100);
+          els.benchStage.textContent = st.label;
+          els.benchPct.textContent = `${pct}%`;
+          els.benchProgressFill.style.width = `${pct}%`;
+
+          const targetCores = st.mode === 'single' ? [activeCores[0]] : activeCores;
+          const opsPerSec = await runKernelOnCores(st.kernel, targetCores, 1000);
+          if (state.mode !== 'benchmarking') return;
+
+          const pts = Math.max(10, Math.round(opsPerSec * st.scale));
+          state.bench[st.mode][st.kernel] = pts;
+          state.bench[st.mode].total =
+            state.bench[st.mode].prime + state.bench[st.mode].fpu + state.bench[st.mode].hash;
+          updateBenchmarkUI();
+        }
+
+        els.benchStage.textContent = 'Benchmark Complete';
+        els.benchPct.textContent = '100%';
+        els.benchProgressFill.style.width = '100%';
+        addLog(`Benchmark finished — SC: ${state.bench.single.total || '--'} | MC: ${state.bench.multi.total || '--'}`, 'ok');
+        setAppState('idle', 'Idle');
+      }
+
+      els.btnBenchFull.addEventListener('click', () => executeBenchmark(true, true));
+      els.btnBenchSingle.addEventListener('click', () => executeBenchmark(true, false));
+      els.btnBenchMulti.addEventListener('click', () => executeBenchmark(false, true));
+
+      /* ==========================================================================
+         8. SECTION 4: CPU STRESS TEST & THERMAL THROTTLING DETECTOR
+         ========================================================================== */
+      els.threadSlider.addEventListener('input', (e) => {
+        const count = Number(e.target.value);
+        state.stress.threads = count;
+        els.threadSliderVal.textContent = `${count} / ${CORE_COUNT}`;
+
+        // Sync core die enabled states
+        for (let i = 0; i < CORE_COUNT; i++) {
+          state.coreEnabled[i] = i < count;
+          coreTileEls[i].tile.classList.toggle('disabled', !state.coreEnabled[i]);
+          coreTileEls[i].stateEl.textContent = state.coreEnabled[i] ? 'IDLE' : 'OFF';
+        }
+      });
+
+      els.loadGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
+        state.stress.loadPct = Number(btn.dataset.load);
+        els.loadGroup.querySelectorAll('.pill-btn').forEach((b) => b.classList.toggle('active-amber', b === btn));
+      });
+
+      els.durGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
+        state.stress.durationSec = Number(btn.dataset.dur);
+        els.durGroup.querySelectorAll('.pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+
+      function startStressTest() {
+        if (state.mode === 'stress') {
+          stopAll('Stress test stopped by user.');
+          return;
+        }
+        if (state.mode !== 'idle' && state.mode !== 'cooldown') return;
+
+        terminateAllWorkers();
+        setAppState('stress', 'Stress Testing');
+
+        const activeCores = state.coreEnabled.map((en, i) => (en ? i : -1)).filter((i) => i >= 0);
+        state.stress.startTime = performance.now();
+        state.stress.peakMops = 0;
+        state.stress.rollingMops = 0;
+        state.stress.stabilityPct = 100;
+        state.stress.status = 'Stable';
+        state.stress.recentSamples = [];
+
+        els.btnStressToggle.textContent = '■ Stop Stress Test';
+        addLog(`Stress test started: ${activeCores.length} threads @ ${state.stress.loadPct}% load.`, 'warn');
+
+        activeCores.forEach((cid) => {
+          const w = spawnWorker();
+          w.onmessage = (e) => {
+            if (e.data.type === 'stressTelemetry') {
+              state.coreOps[cid] = e.data.opsPerSec;
+              state.coreLoad[cid] = e.data.loadPct;
+              if (e.data.opsPerSec > state.corePeakOps) state.corePeakOps = e.data.opsPerSec;
+            }
+          };
+          w.postMessage({ cmd: 'stress', coreId: cid, loadPct: state.stress.loadPct });
+        });
+
+        // 500ms aggregate throughput & throttling analyzer
+        state.stress.sampleTimerId = setInterval(() => {
+          const totalOps = state.coreOps.reduce((a, b) => a + b, 0);
+          const mops = totalOps / 1e6;
+          const elapsedSec = (performance.now() - state.stress.startTime) / 1000;
+
+          state.stress.recentSamples.push(mops);
+          if (state.stress.recentSamples.length > 6) state.stress.recentSamples.shift();
+          const rolling = state.stress.recentSamples.reduce((a, b) => a + b, 0) / state.stress.recentSamples.length;
+          state.stress.rollingMops = rolling;
+
+          // Capture initial peak within first 5 seconds (or update if higher)
+          if (elapsedSec <= 5.5 || mops > state.stress.peakMops) {
+            if (mops > state.stress.peakMops) state.stress.peakMops = mops;
+          }
+
+          if (state.stress.peakMops > 0.01) {
+            const stab = Math.min(100, (rolling / state.stress.peakMops) * 100);
+            state.stress.stabilityPct = stab;
+            if (stab < 85) {
+              state.stress.status = 'Possible Throttling Detected (>15% drop)';
+              els.throttlePill.className = 'throttle-pill throttling';
+            } else if (stab < 94) {
+              state.stress.status = 'Minor Dip';
+              els.throttlePill.className = 'throttle-pill dip';
+            } else {
+              state.stress.status = 'Stable';
+              els.throttlePill.className = 'throttle-pill';
+            }
+            els.throttlePill.textContent = state.stress.status;
+          }
+
+          // Push to canvas telemetry history
+          state.telemetry.mopsHistory.push(mops);
+          if (state.telemetry.mopsHistory.length > 90) state.telemetry.mopsHistory.shift();
+          if (mops > state.telemetry.peakGraphMops) state.telemetry.peakGraphMops = mops;
+        }, 500);
+
+        // Countdown timer
+        const dur = state.stress.durationSec;
+        state.stress.timerId = setInterval(() => {
+          const elapsed = Math.floor((performance.now() - state.stress.startTime) / 1000);
+          if (dur > 0) {
+            const rem = Math.max(0, dur - elapsed);
+            els.stressCountdown.textContent = `${rem}s remaining`;
+            if (rem <= 0) {
+              stopAll(`Stress test completed (${dur}s). Stability: ${state.stress.stabilityPct.toFixed(1)}%`);
+            }
+          } else {
+            els.stressCountdown.textContent = `${elapsed}s elapsed`;
+          }
+        }, 250);
+      }
+
+      els.btnStressToggle.addEventListener('click', startStressTest);
+
+      /* ==========================================================================
+         9. SECTION 5: REAL-TIME HiDPI CANVAS TELEMETRY & UI LOOP
+         ========================================================================== */
+      const ctx = els.canvas.getContext('2d', { alpha: false });
+      let cWidth = 600;
+      let cHeight = 240;
+
+      function resizeCanvas() {
+        const rect = els.canvasContainer.getBoundingClientRect();
+        cWidth = Math.max(200, rect.width);
+        cHeight = Math.max(180, rect.height);
+        const dpr = window.devicePixelRatio || 1;
+        els.canvas.width = Math.round(cWidth * dpr);
+        els.canvas.height = Math.round(cHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(resizeCanvas).observe(els.canvasContainer);
+      } else {
+        window.addEventListener('resize', resizeCanvas);
+      }
+      resizeCanvas();
+
+      // Idle history ticker so graph scrolls smoothly even when not stress testing
+      setInterval(() => {
+        if (state.mode !== 'stress') {
+          const totalMops = state.coreOps.reduce((a, b) => a + b, 0) / 1e6;
+          state.telemetry.mopsHistory.push(totalMops);
+          if (state.telemetry.mopsHistory.length > 90) state.telemetry.mopsHistory.shift();
+          if (totalMops > state.telemetry.peakGraphMops) state.telemetry.peakGraphMops = totalMops;
+        }
+      }, 500);
+
+      let lastDomUpdate = 0;
+
+      function renderLoop(now) {
+        // 1. Measure Main-Thread FPS & Event-Loop Latency
+        const dt = now - state.telemetry.lastFrameTime;
+        state.telemetry.lastFrameTime = now;
+        const clampedDt = Math.min(100, Math.max(4, dt));
+        state.telemetry.frameMsHistory.push(clampedDt);
+        if (state.telemetry.frameMsHistory.length > 90) state.telemetry.frameMsHistory.shift();
+
+        state.telemetry.latencyMs = Math.max(0, clampedDt - 16.67);
+        state.telemetry.frameCount++;
+        if (now - state.telemetry.fpsWindowStart >= 500) {
+          state.telemetry.fps = Math.round((state.telemetry.frameCount * 1000) / (now - state.telemetry.fpsWindowStart));
+          state.telemetry.frameCount = 0;
+          state.telemetry.fpsWindowStart = now;
+        }
+
+        // 2. Draw HiDPI Split Telemetry Canvas
+        ctx.fillStyle = '#070b13';
+        ctx.fillRect(0, 0, cWidth, cHeight);
+
+        const splitX = Math.floor(cWidth * 0.62);
+        const pad = 12;
+
+        // Divider line
+        ctx.strokeStyle = '#1f2b42';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(splitX + 0.5, 0);
+        ctx.lineTo(splitX + 0.5, cHeight);
+        ctx.stroke();
+
+        // --- LEFT GRAPH: Aggregate CPU Throughput (Mops/s) ---
+        const g1W = splitX - pad * 2;
+        const g1H = cHeight - 36;
+        const g1Y0 = 24;
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 11px ui-monospace, monospace';
+        ctx.fillText('AGGREGATE CPU THROUGHPUT (Mops/s)', pad, 16);
+
+        // Gridlines
+        ctx.strokeStyle = 'rgba(31, 43, 66, 0.55)';
+        ctx.beginPath();
+        for (let i = 0; i <= 3; i++) {
+          const y = g1Y0 + (g1H / 3) * i;
+          ctx.moveTo(pad, y + 0.5);
+          ctx.lineTo(pad + g1W, y + 0.5);
+        }
+        ctx.stroke();
+
+        const mopsArr = state.telemetry.mopsHistory;
+        const maxM = Math.max(1, state.telemetry.peakGraphMops * 1.15);
+
+        // Area fill
+        ctx.beginPath();
+        for (let i = 0; i < mopsArr.length; i++) {
+          const x = pad + (i / (mopsArr.length - 1)) * g1W;
+          const y = g1Y0 + g1H - (mopsArr[i] / maxM) * g1H;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.lineTo(pad + g1W, g1Y0 + g1H);
+        ctx.lineTo(pad, g1Y0 + g1H);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, g1Y0, 0, g1Y0 + g1H);
+        grad.addColorStop(0, 'rgba(6, 182, 212, 0.35)');
+        grad.addColorStop(1, 'rgba(6, 182, 212, 0.02)');
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Line stroke
+        ctx.beginPath();
+        for (let i = 0; i < mopsArr.length; i++) {
+          const x = pad + (i / (mopsArr.length - 1)) * g1W;
+          const y = g1Y0 + g1H - (mopsArr[i] / maxM) * g1H;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = '#06b6d4';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // --- RIGHT GRAPH: Main-Thread Frame Time Sparkline (ms) ---
+        const g2X = splitX + pad;
+        const g2W = cWidth - splitX - pad * 2;
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText('MAIN-THREAD FRAME TIME (ms)', g2X, 16);
+
+        // 16.6ms 60fps reference line
+        const refY = g1Y0 + g1H - (16.67 / 50) * g1H;
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(g2X, refY);
+        ctx.lineTo(g2X + g2W, refY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const fArr = state.telemetry.frameMsHistory;
+        ctx.beginPath();
+        for (let i = 0; i < fArr.length; i++) {
+          const x = g2X + (i / (fArr.length - 1)) * g2W;
+          const y = g1Y0 + g1H - (Math.min(50, fArr[i]) / 50) * g1H;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        // 3. Throttled DOM Updates (~12Hz)
+        if (now - lastDomUpdate >= 85) {
+          lastDomUpdate = now;
+
+          const totalMops = state.coreOps.reduce((a, b) => a + b, 0) / 1e6;
+          els.liveMops.textContent = `${totalMops.toFixed(2)} Mops/s`;
+          els.liveFps.textContent = `${state.telemetry.fps} fps`;
+          els.liveLatency.textContent = `${state.telemetry.latencyMs.toFixed(1)} ms`;
+
+          els.statPeakMops.textContent = `${state.stress.peakMops.toFixed(2)} Mops/s`;
+          els.statCurrMops.textContent = `${state.stress.rollingMops.toFixed(2)} Mops/s`;
+          els.statStability.textContent = `${state.stress.stabilityPct.toFixed(1)}%`;
+
+          // Update fallback compute pressure badge if native API unavailable
+          if (!state.hw.pressureApiSupported) {
+            const lat = state.telemetry.latencyMs;
+            const pState = lat > 25 ? 'critical' : lat > 12 ? 'serious' : lat > 4 ? 'fair' : 'nominal';
+            updatePressureBadge(pState, 'Unavailable (Event-Loop Fallback)');
+          }
+
+          // Update CPU Die Core Tiles
+          for (let i = 0; i < CORE_COUNT; i++) {
+            const cEl = coreTileEls[i];
+            if (!state.coreEnabled[i]) continue;
+            const ops = state.coreOps[i];
+            const load = state.coreLoad[i];
+            const isActive = ops > 0 || load > 0;
+
+            cEl.tile.classList.toggle('active', isActive && load < 80);
+            cEl.tile.classList.toggle('hot', isActive && load >= 80);
+            cEl.stateEl.textContent = isActive ? 'ACTIVE' : 'IDLE';
+            cEl.barEl.style.width = `${Math.min(100, load)}%`;
+            cEl.opsEl.textContent = `${Math.round(ops / 1000).toLocaleString()} kOps/s`;
+          }
+        }
+
+        requestAnimationFrame(renderLoop);
+      }
+
+      /* ==========================================================================
+         10. REPORT EXPORT, RESET & VISIBILITY HANDLING
+         ========================================================================== */
+      els.btnCopyReport.addEventListener('click', () => {
+        const report = [
+          '=== CPU & Performance Diagnostic Report ===',
+          `Platform: ${state.hw.platform} (${state.hw.arch})`,
+          `Logical Cores: ${state.hw.cores}`,
+          `Memory: ${state.hw.memory}`,
+          `GPU Context: ${state.hw.gpu}`,
+          `Compute Pressure: ${state.hw.pressureState}`,
+          `Single-Core Score: ${state.bench.single.total || 'Untested'} pts`,
+          `Multi-Core Score: ${state.bench.multi.total || 'Untested'} pts`,
+          `Scaling: ${state.bench.scaling || 'N/A'}`,
+          `Performance Tier: ${state.bench.tier}`,
+          `Stress Peak: ${state.stress.peakMops.toFixed(2)} Mops/s | Stability: ${state.stress.stabilityPct.toFixed(1)}% (${state.stress.status})`
+        ].join('\n');
+
+        const ta = document.createElement('textarea');
+        ta.value = report;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          const orig = els.btnCopyReport.textContent;
+          els.btnCopyReport.textContent = '✓ Copied!';
+          setTimeout(() => { els.btnCopyReport.textContent = orig; }, 1600);
+          addLog('Diagnostic report copied to clipboard.', 'ok');
+        } catch (_) {
+          addLog('Clipboard copy blocked by browser.', 'err');
+        }
+        document.body.removeChild(ta);
+      });
+
+      els.btnResetAll.addEventListener('click', () => {
+        stopAll('All stats and workers reset.');
+        state.bench = {
+          single: { prime: 0, fpu: 0, hash: 0, total: 0 },
+          multi: { prime: 0, fpu: 0, hash: 0, total: 0 },
+          scaling: null,
+          tier: 'Untested'
+        };
+        state.stress.peakMops = 0;
+        state.stress.rollingMops = 0;
+        state.stress.stabilityPct = 100;
+        state.stress.status = 'Stable';
+        state.telemetry.mopsHistory.fill(0);
+        state.telemetry.peakGraphMops = 1;
+
+        els.benchProgressFill.style.width = '0%';
+        els.benchPct.textContent = '0%';
+        els.benchStage.textContent = 'Ready to benchmark';
+        els.benchTier.textContent = 'Tier: Untested';
+        els.throttlePill.className = 'throttle-pill';
+        els.throttlePill.textContent = 'Stable';
+        updateBenchmarkUI();
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && (state.mode === 'stress' || state.mode === 'benchmarking')) {
+          stopAll('Paused/Stopped automatically because tab was hidden.');
+        }
+      });
+
+      /* ==========================================================================
+         11. BOOTSTRAP
+         ========================================================================== */
+      buildCpuDie();
+      detectHardware();
+      addLog(`Diagnostic Suite initialized (${CORE_COUNT} logical threads detected).`, 'ok');
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>

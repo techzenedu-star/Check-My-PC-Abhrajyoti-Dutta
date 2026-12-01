@@ -1,0 +1,2070 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Speaker &amp; Audio Diagnostic Suite</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔊</text></svg>">
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & RESET
+       ========================================================================== */
+    :root {
+      --bg-base: #090d16;
+      --bg-panel: #111827;
+      --bg-panel-alt: #172033;
+      --bg-input: #0c1220;
+      --border-subtle: #1f2b42;
+      --border-bright: #334566;
+
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --cyan: #06b6d4;
+      --cyan-glow: rgba(6, 182, 212, 0.35);
+      --emerald: #10b981;
+      --emerald-glow: rgba(16, 185, 129, 0.32);
+      --amber: #f59e0b;
+      --amber-glow: rgba(245, 158, 11, 0.32);
+      --rose: #f43f5e;
+      --rose-glow: rgba(244, 63, 94, 0.38);
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.45;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+      font-family: var(--font-mono);
+    }
+
+    /* ==========================================================================
+       APP SHELL & TOP HEADER BAR
+       ========================================================================== */
+    .app-shell {
+      max-width: 1460px;
+      margin: 0 auto;
+      padding: 16px 20px 30px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 18px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.2), rgba(16, 185, 129, 0.2));
+      border: 1px solid rgba(6, 182, 212, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--cyan);
+      box-shadow: 0 0 18px var(--cyan-glow);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .topbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .engine-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .engine-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 8px var(--amber-glow);
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .engine-pill.active .engine-dot {
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald-glow);
+    }
+
+    .engine-pill.active {
+      color: var(--emerald);
+      border-color: rgba(16, 185, 129, 0.4);
+    }
+
+    .master-vol-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+    }
+
+    .master-vol-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .master-vol-readout {
+      font-size: 0.78rem;
+      color: var(--cyan);
+      min-width: 92px;
+      text-align: right;
+    }
+
+    .btn-stop-all {
+      appearance: none;
+      border: 1px solid rgba(244, 63, 94, 0.75);
+      background: linear-gradient(135deg, #e11d48, #be123c);
+      color: #fff;
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      padding: 9px 16px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 0 16px var(--rose-glow);
+      transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .btn-stop-all:hover {
+      filter: brightness(1.1);
+      box-shadow: 0 0 22px rgba(244, 63, 94, 0.55);
+    }
+
+    .btn-stop-all:active {
+      transform: translateY(1px);
+    }
+
+    /* ==========================================================================
+       GRID LAYOUT & CARDS
+       ========================================================================== */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1040px) {
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 10px;
+    }
+
+    .card-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .accent-bar {
+      width: 4px;
+      height: 16px;
+      border-radius: 2px;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan-glow);
+    }
+
+    .accent-emerald { background: var(--emerald); box-shadow: 0 0 8px var(--emerald-glow); }
+    .accent-amber { background: var(--amber); box-shadow: 0 0 8px var(--amber-glow); }
+    .accent-rose { background: var(--rose); box-shadow: 0 0 8px var(--rose-glow); }
+
+    .card-hint {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       BUTTONS, INPUTS & RANGE SLIDERS
+       ========================================================================== */
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-bright);
+      background: var(--bg-panel-alt);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      user-select: none;
+    }
+
+    .btn:hover {
+      background: #1f2c46;
+      border-color: var(--cyan);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn.active {
+      background: rgba(6, 182, 212, 0.18);
+      border-color: var(--cyan);
+      color: #67e8f9;
+      box-shadow: 0 0 14px rgba(6, 182, 212, 0.28);
+    }
+
+    .btn.active-emerald {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: var(--emerald);
+      color: #6ee7b7;
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.28);
+    }
+
+    .btn.active-amber {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: var(--amber);
+      color: #fcd34d;
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.28);
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 0.74rem;
+    }
+
+    .pill-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill-btn {
+      appearance: none;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .pill-btn:hover {
+      border-color: var(--cyan);
+      color: var(--text-primary);
+    }
+
+    .pill-btn.active {
+      background: rgba(6, 182, 212, 0.18);
+      border-color: var(--cyan);
+      color: #67e8f9;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #2d3d59;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 2px solid #090d16;
+      margin-top: -6px;
+      box-shadow: 0 0 10px var(--cyan-glow);
+      transition: transform 0.1s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    input[type="range"]::-moz-range-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #2d3d59;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 2px solid #090d16;
+      box-shadow: 0 0 10px var(--cyan-glow);
+    }
+
+    /* ==========================================================================
+       1. STEREO CHANNEL, PAN & PHASE CHECKER
+       ========================================================================== */
+    .speakers-stage {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 14px;
+      background: radial-gradient(circle at 50% 50%, #162136 0%, #0b101d 80%);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+    }
+
+    .speaker-unit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      padding: 8px;
+      border-radius: var(--radius-md);
+      border: 1px solid transparent;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .speaker-unit:hover {
+      background: rgba(6, 182, 212, 0.06);
+      border-color: rgba(6, 182, 212, 0.3);
+    }
+
+    .speaker-svg {
+      width: 112px;
+      height: 132px;
+      overflow: visible;
+    }
+
+    .speaker-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+    }
+
+    .speaker-stage-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+    }
+
+    .stage-badge {
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--cyan);
+    }
+
+    .channel-btn-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (max-width: 520px) {
+      .channel-btn-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .phase-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .sub-panel {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sub-panel-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .sub-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    /* ==========================================================================
+       2. VISUALIZER & L/R VU METERS
+       ========================================================================== */
+    .viz-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 74px;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .canvas-box {
+      position: relative;
+      height: 220px;
+      background: #070b13;
+      border: 1px solid var(--border-bright);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    #audioCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .vu-panel {
+      background: #070b13;
+      border: 1px solid var(--border-bright);
+      border-radius: var(--radius-md);
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .vu-bars-wrap {
+      display: flex;
+      gap: 10px;
+      height: 165px;
+      align-items: flex-end;
+    }
+
+    .vu-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      height: 100%;
+    }
+
+    .vu-track {
+      position: relative;
+      width: 16px;
+      height: 100%;
+      background: #131c2e;
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid #23314d;
+    }
+
+    .vu-fill {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 0%;
+      background: linear-gradient(to top, #10b981 0%, #10b981 62%, #f59e0b 82%, #f43f5e 100%);
+      transition: height 0.04s linear;
+    }
+
+    .vu-peak {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      bottom: 0%;
+      background: #f8fafc;
+      box-shadow: 0 0 6px #fff;
+      opacity: 0;
+    }
+
+    .vu-ch-label {
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    /* ==========================================================================
+       3. PRECISION FREQUENCY & TONE GENERATOR
+       ========================================================================== */
+    .freq-display-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .freq-input-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-bright);
+      border-radius: var(--radius-sm);
+      padding: 4px 10px;
+    }
+
+    .freq-input {
+      width: 88px;
+      background: transparent;
+      border: none;
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: 1.15rem;
+      font-weight: 700;
+      outline: none;
+      text-align: right;
+    }
+
+    .freq-unit {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+
+    .sweep-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: #172033;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--emerald));
+      box-shadow: 0 0 10px var(--cyan-glow);
+    }
+
+    /* ==========================================================================
+       4. BASS, NOISE & STRESS TESTS
+       ========================================================================== */
+    .stress-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 520px) {
+      .stress-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .stress-card {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .stress-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .stress-desc {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       5. INTERACTIVE DIAGNOSTIC CHECKLIST
+       ========================================================================== */
+    .checklist-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (max-width: 1100px) {
+      .checklist-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      .checklist-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .check-item {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: all 0.15s ease;
+      user-select: none;
+    }
+
+    .check-item:hover {
+      border-color: var(--border-bright);
+    }
+
+    .check-item[data-status="pass"] {
+      border-color: rgba(16, 185, 129, 0.65);
+      background: rgba(16, 185, 129, 0.08);
+    }
+
+    .check-item[data-status="fail"] {
+      border-color: rgba(244, 63, 94, 0.65);
+      background: rgba(244, 63, 94, 0.08);
+    }
+
+    .check-name {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .check-status {
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .check-item[data-status="pass"] .check-status { color: var(--emerald); }
+    .check-item[data-status="fail"] .check-status { color: var(--rose); }
+      .topbar .brand { margin-right: auto; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ====================================================================
+         TOP HEADER BAR
+         ==================================================================== -->
+    <header class="topbar">
+      <a href="index.html" style="flex:none;padding:6px 12px;border:1px solid rgba(148,163,184,.35);border-radius:8px;color:#e2e8f0;text-decoration:none;font:600 13px system-ui,sans-serif">← All Tools</a>
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Speaker &amp; Audio Diagnostic Suite</div>
+          <div class="brand-sub">Stereo &amp; Phase Checker • 20Hz–20kHz Precision Tone &amp; Sweep • HiDPI Spectrum &amp; VU</div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div id="enginePill" class="engine-pill">
+          <span class="engine-dot"></span>
+          <span id="engineStatusText">Audio: Standby</span>
+        </div>
+
+        <div class="master-vol-wrap">
+          <span class="master-vol-label">Master Vol</span>
+          <input id="masterVolSlider" type="range" min="0" max="100" value="40" style="width: 110px;" aria-label="Master Volume" />
+          <span id="masterVolReadout" class="master-vol-readout tabular">40% (-8.0 dB)</span>
+        </div>
+
+        <button id="btnStopAll" class="btn-stop-all" type="button" title="Shortcut: Space or Escape">
+          ■ STOP ALL AUDIO
+        </button>
+      </div>
+    </header>
+
+    <!-- ====================================================================
+         MAIN TWO-COLUMN STUDIO DASHBOARD
+         ==================================================================== -->
+    <main class="dashboard-grid">
+      <!-- LEFT COLUMN -->
+      <div class="col-stack">
+        <!-- 1. STEREO CHANNEL, PAN & PHASE CHECKER -->
+        <section class="card" aria-label="Stereo Channel, Pan and Phase Checker">
+          <div class="card-header">
+            <h2 class="card-title"><span class="accent-bar"></span>Stereo Channel, Pan &amp; Phase Checker</h2>
+            <span class="card-hint">Click a speaker or button to test</span>
+          </div>
+
+          <!-- Interactive Dual SVG Speakers -->
+          <div class="speakers-stage">
+            <!-- Left Speaker -->
+            <div id="svgSpeakerLeft" class="speaker-unit" role="button" tabindex="0" aria-label="Test Left Speaker">
+              <svg class="speaker-svg" viewBox="0 0 110 130" xmlns="http://www.w3.org/2000/svg">
+                <!-- Soundwave Rings -->
+                <circle id="waveL1" cx="55" cy="80" r="36" fill="none" stroke="#06b6d4" stroke-width="2" opacity="0" />
+                <circle id="waveL2" cx="55" cy="80" r="46" fill="none" stroke="#10b981" stroke-width="1.5" opacity="0" />
+                <!-- Cabinet -->
+                <rect x="15" y="10" width="80" height="110" rx="14" fill="#131c2e" stroke="#334566" stroke-width="2.5" />
+                <!-- Tweeter -->
+                <circle cx="55" cy="34" r="11" fill="#0b101d" stroke="#334566" stroke-width="2" />
+                <circle cx="55" cy="34" r="4" fill="#06b6d4" opacity="0.7" />
+                <!-- Woofer Outer -->
+                <circle cx="55" cy="80" r="26" fill="#0b101d" stroke="#334566" stroke-width="2.5" />
+                <!-- Woofer Cone (animated) -->
+                <g id="wooferL" style="transform-origin: 55px 80px;">
+                  <circle cx="55" cy="80" r="20" fill="#18243b" stroke="#06b6d4" stroke-width="1.5" opacity="0.85" />
+                  <circle cx="55" cy="80" r="8" fill="#0e1726" stroke="#38bdf8" stroke-width="1.5" />
+                </g>
+              </svg>
+              <span class="speaker-label">Left (L)</span>
+            </div>
+
+            <!-- Center Status -->
+            <div class="speaker-stage-center">
+              <span id="activeTestBadge" class="stage-badge">IDLE</span>
+              <span style="font-size: 0.7rem; color: var(--text-muted);">Space / Esc<br/>to mute</span>
+            </div>
+
+            <!-- Right Speaker -->
+            <div id="svgSpeakerRight" class="speaker-unit" role="button" tabindex="0" aria-label="Test Right Speaker">
+              <svg class="speaker-svg" viewBox="0 0 110 130" xmlns="http://www.w3.org/2000/svg">
+                <circle id="waveR1" cx="55" cy="80" r="36" fill="none" stroke="#06b6d4" stroke-width="2" opacity="0" />
+                <circle id="waveR2" cx="55" cy="80" r="46" fill="none" stroke="#10b981" stroke-width="1.5" opacity="0" />
+                <rect x="15" y="10" width="80" height="110" rx="14" fill="#131c2e" stroke="#334566" stroke-width="2.5" />
+                <circle cx="55" cy="34" r="11" fill="#0b101d" stroke="#334566" stroke-width="2" />
+                <circle cx="55" cy="34" r="4" fill="#06b6d4" opacity="0.7" />
+                <circle cx="55" cy="80" r="26" fill="#0b101d" stroke="#334566" stroke-width="2.5" />
+                <g id="wooferR" style="transform-origin: 55px 80px;">
+                  <circle cx="55" cy="80" r="20" fill="#18243b" stroke="#06b6d4" stroke-width="1.5" opacity="0.85" />
+                  <circle cx="55" cy="80" r="8" fill="#0e1726" stroke="#38bdf8" stroke-width="1.5" />
+                </g>
+              </svg>
+              <span class="speaker-label">Right (R)</span>
+            </div>
+          </div>
+
+          <!-- Channel Test Buttons -->
+          <div class="channel-btn-grid">
+            <button id="btnTestLeft" class="btn" type="button">◀ Test Left</button>
+            <button id="btnTestBoth" class="btn" type="button">◀▶ Test Both</button>
+            <button id="btnTestRight" class="btn" type="button">Test Right ▶</button>
+            <button id="btnPingPong" class="btn" type="button" style="grid-column: span 3;">
+              ⇄ Auto Ping-Pong (L ↔ R)
+            </button>
+          </div>
+
+          <!-- Phase Check -->
+          <div class="phase-row">
+            <button id="btnPhaseIn" class="btn" type="button">Phase: In-Phase (0°)</button>
+            <button id="btnPhaseOut" class="btn" type="button">Phase: Out-of-Phase (180°)</button>
+          </div>
+
+          <!-- Sound Source Selector & Stereo Pan -->
+          <div class="sub-panel">
+            <div class="sub-panel-row">
+              <span class="sub-label">Channel Test Source</span>
+              <div class="pill-group" id="sourceSelector">
+                <button class="pill-btn active" data-source="chime" type="button">Musical Chime</button>
+                <button class="pill-btn" data-source="sine" type="button">Pure Sine (440Hz)</button>
+                <button class="pill-btn" data-source="voice" type="button">Voice Callout</button>
+              </div>
+            </div>
+
+            <div class="sub-panel-row" style="margin-top: 4px;">
+              <span class="sub-label">Stereo Pan</span>
+              <div style="display: flex; align-items: center; gap: 10px; flex: 1; justify-content: flex-end;">
+                <input id="panSlider" type="range" min="-100" max="100" value="0" style="width: 150px;" aria-label="Stereo Pan" />
+                <span id="panReadout" class="tabular" style="font-size: 0.78rem; color: var(--cyan); min-width: 68px; text-align: right;">Center</span>
+                <button id="btnPanCenter" class="btn btn-sm" type="button">Center</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. BASS, NOISE & HARDWARE STRESS TESTS -->
+        <section class="card" aria-label="Bass, Noise and Hardware Stress Tests">
+          <div class="card-header">
+            <h2 class="card-title"><span class="accent-bar accent-amber"></span>Bass, Noise &amp; Hardware Stress Tests</h2>
+            <span class="card-hint">Synthesized real-time buffers</span>
+          </div>
+
+          <div class="stress-grid">
+            <!-- Deep Bass Rattle Test -->
+            <div class="stress-card">
+              <div>
+                <div class="stress-title">Deep Bass / Rattle Test</div>
+                <div class="stress-desc">Rhythmic pulsing 45 Hz – 75 Hz sub-bass to detect cabinet buzz.</div>
+              </div>
+              <button id="btnBassTest" class="btn" type="button">▶ Start Bass Pulse</button>
+            </div>
+
+            <!-- Speaker Cleaner / Water Eject -->
+            <div class="stress-card">
+              <div>
+                <div class="stress-title">Speaker Cleaner / Water Eject</div>
+                <div class="stress-desc">Pulsing 165 Hz excursion wave with 15s auto-stop timer.</div>
+              </div>
+              <button id="btnCleaner" class="btn" type="button">💧 Start Cleaner (15s)</button>
+            </div>
+          </div>
+
+          <!-- Noise Generators -->
+          <div class="sub-panel">
+            <div class="sub-panel-row">
+              <span class="sub-label">Noise Generators (Timbre &amp; Hiss Check)</span>
+              <div class="pill-group">
+                <button id="btnNoiseWhite" class="btn btn-sm" type="button">White Noise</button>
+                <button id="btnNoisePink" class="btn btn-sm" type="button">Pink Noise</button>
+                <button id="btnNoiseBrown" class="btn btn-sm" type="button">Brown Noise</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN -->
+      <div class="col-stack">
+        <!-- 4. REAL-TIME HiDPI AUDIO VISUALIZER & L/R VU METERS -->
+        <section class="card" aria-label="Real-Time Audio Visualizer and Stereo VU Meters">
+          <div class="card-header">
+            <h2 class="card-title"><span class="accent-bar accent-emerald"></span>Real-Time Visualizer &amp; L/R VU Meters</h2>
+            <div class="pill-group" id="vizModeGroup">
+              <button class="pill-btn active" data-viz="combined" type="button">Combined</button>
+              <button class="pill-btn" data-viz="spectrum" type="button">Spectrum</button>
+              <button class="pill-btn" data-viz="oscilloscope" type="button">Oscilloscope</button>
+            </div>
+          </div>
+
+          <div class="viz-layout">
+            <div class="canvas-box" id="canvasBox">
+              <canvas id="audioCanvas"></canvas>
+            </div>
+
+            <!-- Dual L/R Stereo VU Meters -->
+            <div class="vu-panel" aria-label="Stereo VU Meters">
+              <span style="font-size: 0.65rem; font-family: var(--font-mono); color: var(--text-muted);">VU dB</span>
+              <div class="vu-bars-wrap">
+                <div class="vu-col">
+                  <div class="vu-track">
+                    <div id="vuFillL" class="vu-fill"></div>
+                    <div id="vuPeakL" class="vu-peak"></div>
+                  </div>
+                  <span class="vu-ch-label">L</span>
+                </div>
+                <div class="vu-col">
+                  <div class="vu-track">
+                    <div id="vuFillR" class="vu-fill"></div>
+                    <div id="vuPeakR" class="vu-peak"></div>
+                  </div>
+                  <span class="vu-ch-label">R</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. PRECISION FREQUENCY & TONE GENERATOR -->
+        <section class="card" aria-label="Precision Frequency and Tone Generator">
+          <div class="card-header">
+            <h2 class="card-title"><span class="accent-bar"></span>Precision Tone &amp; Sweep Generator</h2>
+            <span class="card-hint">20 Hz – 20,000 Hz Logarithmic</span>
+          </div>
+
+          <!-- Tone Controls & Hz Readout -->
+          <div class="freq-display-row">
+            <button id="btnToneToggle" class="btn" type="button" style="min-width: 138px;">
+              ▶ Play Tone
+            </button>
+
+            <div class="freq-input-group">
+              <input id="freqNumberInput" class="freq-input" type="number" min="20" max="20000" step="1" value="440" aria-label="Frequency in Hertz" />
+              <span class="freq-unit">Hz</span>
+            </div>
+
+            <div class="pill-group">
+              <button class="btn btn-sm freq-nudge" data-delta="-10" type="button">-10</button>
+              <button class="btn btn-sm freq-nudge" data-delta="-1" type="button">-1</button>
+              <button class="btn btn-sm freq-nudge" data-delta="1" type="button">+1</button>
+              <button class="btn btn-sm freq-nudge" data-delta="10" type="button">+10</button>
+            </div>
+          </div>
+
+          <!-- Logarithmic Frequency Slider -->
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <input id="freqLogSlider" type="range" min="0" max="1000" value="447" style="width: 100%;" aria-label="Logarithmic Frequency Slider" />
+            <div style="display: flex; justify-content: space-between; font-size: 0.68rem; color: var(--text-muted);" class="tabular">
+              <span>20 Hz</span>
+              <span>100 Hz</span>
+              <span>440 Hz</span>
+              <span>1 kHz</span>
+              <span>5 kHz</span>
+              <span>20 kHz</span>
+            </div>
+          </div>
+
+          <!-- Waveform Selector -->
+          <div class="sub-panel-row">
+            <span class="sub-label">Waveform</span>
+            <div class="pill-group" id="waveSelector">
+              <button class="pill-btn active" data-wave="sine" type="button">Sine</button>
+              <button class="pill-btn" data-wave="triangle" type="button">Triangle</button>
+              <button class="pill-btn" data-wave="square" type="button">Square</button>
+              <button class="pill-btn" data-wave="sawtooth" type="button">Sawtooth</button>
+            </div>
+          </div>
+
+          <!-- Quick Frequency Presets -->
+          <div class="pill-group" id="presetGroup">
+            <button class="pill-btn" data-hz="30" type="button">30 Hz Sub</button>
+            <button class="pill-btn" data-hz="60" type="button">60 Hz Bass</button>
+            <button class="pill-btn" data-hz="100" type="button">100 Hz Punch</button>
+            <button class="pill-btn active" data-hz="440" type="button">440 Hz A4</button>
+            <button class="pill-btn" data-hz="1000" type="button">1 kHz Ref</button>
+            <button class="pill-btn" data-hz="4000" type="button">4 kHz Pres</button>
+            <button class="pill-btn" data-hz="10000" type="button">10 kHz Treb</button>
+            <button class="pill-btn" data-hz="15000" type="button">15 kHz Air</button>
+            <button class="pill-btn" data-hz="18000" type="button">18 kHz Ultra</button>
+          </div>
+
+          <!-- Automated Logarithmic Frequency Sweep -->
+          <div class="sweep-box">
+            <div class="sub-panel-row">
+              <div>
+                <span class="sub-label">Auto Logarithmic Sweep</span>
+                <span id="sweepLiveHz" class="tabular" style="margin-left: 10px; font-size: 0.85rem; color: var(--emerald); font-weight: 700;">Ready (20 Hz → 20 kHz)</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <div class="pill-group" id="sweepDurGroup">
+                  <button class="pill-btn active" data-dur="10" type="button">10s</button>
+                  <button class="pill-btn" data-dur="20" type="button">20s</button>
+                  <button class="pill-btn" data-dur="30" type="button">30s</button>
+                </div>
+                <button id="btnSweepToggle" class="btn btn-sm" type="button">▶ Start Sweep</button>
+              </div>
+            </div>
+            <div class="progress-track">
+              <div id="sweepProgressFill" class="progress-fill"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- ====================================================================
+         5. INTERACTIVE DIAGNOSTIC CHECKLIST
+         ==================================================================== -->
+    <section class="card" aria-label="Interactive Speaker Diagnostic Checklist">
+      <div class="card-header">
+        <h2 class="card-title"><span class="accent-bar accent-rose"></span>Diagnostic Checklist</h2>
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <span id="healthScoreText" class="tabular" style="font-size: 0.8rem; color: var(--emerald); font-weight: 700;">0 / 6 Passed</span>
+          <button id="btnResetChecklist" class="btn btn-sm" type="button">Reset All</button>
+        </div>
+      </div>
+
+      <div class="checklist-grid" id="checklistGrid">
+        <div class="check-item" data-status="untested" tabindex="0">
+          <span class="check-name">Left Channel</span>
+          <span class="check-status">Untested</span>
+        </div>
+        <div class="check-item" data-status="untested" tabindex="0">
+          <span class="check-name">Right Channel</span>
+          <span class="check-status">Untested</span>
+        </div>
+        <div class="check-item" data-status="untested" tabindex="0">
+          <span class="check-name">Stereo Separation</span>
+          <span class="check-status">Untested</span>
+        </div>
+        <div class="check-item" data-status="untested" tabindex="0">
+          <span class="check-name">Deep Bass / No Rattle</span>
+          <span class="check-status">Untested</span>
+        </div>
+        <div class="check-item" data-status="untested" tabindex="0">
+          <span class="check-name">High Frequencies</span>
+          <span class="check-status">Untested</span>
+        </div>
+        <div class="check-item" data-status="untested" tabindex="0">
+          <span class="check-name">Phase Alignment</span>
+          <span class="check-status">Untested</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ==========================================================================
+         1. AUDIO ENGINE CORE (LAZY INIT + CLICK-FREE RAMPING)
+         ========================================================================== */
+      const MIN_FREQ = 20;
+      const MAX_FREQ = 20000;
+      const RAMP_SEC = 0.022; // 22ms smooth attack/release
+
+      const engine = {
+        ctx: null,
+        masterGain: null,
+        masterPanner: null,
+        compressor: null,
+        combinedAnalyser: null,
+        splitter: null,
+        leftAnalyser: null,
+        rightAnalyser: null,
+        noiseBuffers: { white: null, pink: null, brown: null },
+        masterVolume: 0.40,
+        panValue: 0,
+        activeMode: null, // 'tone' | 'sweep' | 'bass' | 'cleaner' | 'white' | 'pink' | 'brown' | 'pingpong' | 'phaseIn' | 'phaseOut' | 'channel'
+        stopCurrentFn: null
+      };
+
+      const uiState = {
+        channelSource: 'chime', // 'chime' | 'sine' | 'voice'
+        waveform: 'sine',
+        frequency: 440,
+        sweepDuration: 10,
+        vizMode: 'combined', // 'combined' | 'spectrum' | 'oscilloscope'
+        sweepStartTime: 0,
+        sweepActive: false,
+        cleanerTimerId: null,
+        cleanerRemaining: 15,
+        pingPongTimerId: null
+      };
+
+      const els = {
+        enginePill: document.getElementById('enginePill'),
+        engineStatusText: document.getElementById('engineStatusText'),
+        masterVolSlider: document.getElementById('masterVolSlider'),
+        masterVolReadout: document.getElementById('masterVolReadout'),
+        btnStopAll: document.getElementById('btnStopAll'),
+        activeTestBadge: document.getElementById('activeTestBadge'),
+
+        svgSpeakerLeft: document.getElementById('svgSpeakerLeft'),
+        svgSpeakerRight: document.getElementById('svgSpeakerRight'),
+        wooferL: document.getElementById('wooferL'),
+        wooferR: document.getElementById('wooferR'),
+        waveL1: document.getElementById('waveL1'),
+        waveL2: document.getElementById('waveL2'),
+        waveR1: document.getElementById('waveR1'),
+        waveR2: document.getElementById('waveR2'),
+
+        btnTestLeft: document.getElementById('btnTestLeft'),
+        btnTestBoth: document.getElementById('btnTestBoth'),
+        btnTestRight: document.getElementById('btnTestRight'),
+        btnPingPong: document.getElementById('btnPingPong'),
+        btnPhaseIn: document.getElementById('btnPhaseIn'),
+        btnPhaseOut: document.getElementById('btnPhaseOut'),
+        sourceSelector: document.getElementById('sourceSelector'),
+        panSlider: document.getElementById('panSlider'),
+        panReadout: document.getElementById('panReadout'),
+        btnPanCenter: document.getElementById('btnPanCenter'),
+
+        btnToneToggle: document.getElementById('btnToneToggle'),
+        freqNumberInput: document.getElementById('freqNumberInput'),
+        freqLogSlider: document.getElementById('freqLogSlider'),
+        waveSelector: document.getElementById('waveSelector'),
+        presetGroup: document.getElementById('presetGroup'),
+        sweepDurGroup: document.getElementById('sweepDurGroup'),
+        btnSweepToggle: document.getElementById('btnSweepToggle'),
+        sweepLiveHz: document.getElementById('sweepLiveHz'),
+        sweepProgressFill: document.getElementById('sweepProgressFill'),
+
+        btnBassTest: document.getElementById('btnBassTest'),
+        btnCleaner: document.getElementById('btnCleaner'),
+        btnNoiseWhite: document.getElementById('btnNoiseWhite'),
+        btnNoisePink: document.getElementById('btnNoisePink'),
+        btnNoiseBrown: document.getElementById('btnNoiseBrown'),
+
+        vizModeGroup: document.getElementById('vizModeGroup'),
+        canvasBox: document.getElementById('canvasBox'),
+        canvas: document.getElementById('audioCanvas'),
+        vuFillL: document.getElementById('vuFillL'),
+        vuFillR: document.getElementById('vuFillR'),
+        vuPeakL: document.getElementById('vuPeakL'),
+        vuPeakR: document.getElementById('vuPeakR'),
+
+        checklistGrid: document.getElementById('checklistGrid'),
+        healthScoreText: document.getElementById('healthScoreText'),
+        btnResetChecklist: document.getElementById('btnResetChecklist')
+      };
+
+      function ensureAudio() {
+        if (!engine.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          engine.ctx = new AudioCtx();
+
+          // Master Panner -> Master Gain -> Safety Limiter (DynamicsCompressor) -> Destination
+          engine.masterPanner = engine.ctx.createStereoPanner();
+          engine.masterPanner.pan.value = engine.panValue;
+
+          engine.masterGain = engine.ctx.createGain();
+          engine.masterGain.gain.value = engine.masterVolume;
+
+          engine.compressor = engine.ctx.createDynamicsCompressor();
+          engine.compressor.threshold.value = -6;
+          engine.compressor.knee.value = 12;
+          engine.compressor.ratio.value = 8;
+          engine.compressor.attack.value = 0.003;
+          engine.compressor.release.value = 0.15;
+
+          engine.combinedAnalyser = engine.ctx.createAnalyser();
+          engine.combinedAnalyser.fftSize = 2048;
+          engine.combinedAnalyser.smoothingTimeConstant = 0.82;
+
+          engine.splitter = engine.ctx.createChannelSplitter(2);
+          engine.leftAnalyser = engine.ctx.createAnalyser();
+          engine.leftAnalyser.fftSize = 512;
+          engine.leftAnalyser.smoothingTimeConstant = 0.75;
+
+          engine.rightAnalyser = engine.ctx.createAnalyser();
+          engine.rightAnalyser.fftSize = 512;
+          engine.rightAnalyser.smoothingTimeConstant = 0.75;
+
+          // Wire master graph
+          engine.masterPanner.connect(engine.masterGain);
+          engine.masterGain.connect(engine.compressor);
+          engine.compressor.connect(engine.ctx.destination);
+
+          // Tap visualizer & L/R VU meters post-limiter
+          engine.compressor.connect(engine.combinedAnalyser);
+          engine.compressor.connect(engine.splitter);
+          engine.splitter.connect(engine.leftAnalyser, 0);
+          engine.splitter.connect(engine.rightAnalyser, 1);
+
+          generateNoiseBuffers();
+        }
+
+        if (engine.ctx.state === 'suspended') {
+          engine.ctx.resume();
+        }
+
+        els.enginePill.classList.add('active');
+        els.engineStatusText.textContent = 'Audio: Active';
+        return engine.ctx;
+      }
+
+      function generateNoiseBuffers() {
+        const ctx = engine.ctx;
+        const length = ctx.sampleRate * 3; // 3-second seamless loop buffer
+
+        // White Noise
+        const whiteBuf = ctx.createBuffer(2, length, ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = whiteBuf.getChannelData(ch);
+          for (let i = 0; i < length; i++) {
+            data[i] = (Math.random() * 2 - 1) * 0.45;
+          }
+        }
+        engine.noiseBuffers.white = whiteBuf;
+
+        // Pink Noise (Paul Kellet's filter)
+        const pinkBuf = ctx.createBuffer(2, length, ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = pinkBuf.getChannelData(ch);
+          let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+          for (let i = 0; i < length; i++) {
+            const w = Math.random() * 2 - 1;
+            b0 = 0.99886 * b0 + w * 0.0555179;
+            b1 = 0.99332 * b1 + w * 0.0750759;
+            b2 = 0.96900 * b2 + w * 0.1538520;
+            b3 = 0.86650 * b3 + w * 0.3104856;
+            b4 = 0.55000 * b4 + w * 0.5329522;
+            b5 = -0.7616 * b5 - w * 0.0168980;
+            data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.08;
+            b6 = w * 0.115926;
+          }
+        }
+        engine.noiseBuffers.pink = pinkBuf;
+
+        // Brown Noise (Integrated white noise)
+        const brownBuf = ctx.createBuffer(2, length, ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = brownBuf.getChannelData(ch);
+          let lastOut = 0;
+          for (let i = 0; i < length; i++) {
+            const w = Math.random() * 2 - 1;
+            lastOut = (lastOut + 0.02 * w) / 1.02;
+            data[i] = lastOut * 2.2;
+          }
+        }
+        engine.noiseBuffers.brown = brownBuf;
+      }
+
+      function clearActiveButtonHighlights() {
+        [
+          els.btnTestLeft, els.btnTestBoth, els.btnTestRight, els.btnPingPong,
+          els.btnPhaseIn, els.btnPhaseOut, els.btnToneToggle, els.btnSweepToggle,
+          els.btnBassTest, els.btnCleaner, els.btnNoiseWhite, els.btnNoisePink, els.btnNoiseBrown
+        ].forEach((b) => {
+          b.classList.remove('active', 'active-emerald', 'active-amber');
+        });
+        els.btnToneToggle.textContent = '▶ Play Tone';
+        els.btnSweepToggle.textContent = '▶ Start Sweep';
+        els.btnBassTest.textContent = '▶ Start Bass Pulse';
+        els.btnCleaner.textContent = '💧 Start Cleaner (15s)';
+        els.btnPingPong.textContent = '⇄ Auto Ping-Pong (L ↔ R)';
+      }
+
+      function stopAllAudio() {
+        if (uiState.pingPongTimerId) {
+          clearInterval(uiState.pingPongTimerId);
+          uiState.pingPongTimerId = null;
+        }
+        if (uiState.cleanerTimerId) {
+          clearInterval(uiState.cleanerTimerId);
+          uiState.cleanerTimerId = null;
+        }
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+        if (typeof engine.stopCurrentFn === 'function') {
+          try { engine.stopCurrentFn(); } catch (_) {}
+          engine.stopCurrentFn = null;
+        }
+        engine.activeMode = null;
+        uiState.sweepActive = false;
+        els.sweepProgressFill.style.width = '0%';
+        els.sweepLiveHz.textContent = 'Ready (20 Hz → 20 kHz)';
+        els.activeTestBadge.textContent = 'IDLE';
+        clearActiveButtonHighlights();
+      }
+
+      /* ==========================================================================
+         2. MASTER VOLUME & PAN CONTROLS
+         ========================================================================== */
+      function updateMasterVolume(pct) {
+        const clamped = Math.max(0, Math.min(100, Number(pct)));
+        engine.masterVolume = clamped / 100;
+        const db = clamped === 0 ? '-∞' : (20 * Math.log10(engine.masterVolume)).toFixed(1);
+        els.masterVolReadout.textContent = `${clamped}% (${db} dB)`;
+
+        if (engine.ctx && engine.masterGain) {
+          engine.masterGain.gain.setTargetAtTime(engine.masterVolume, engine.ctx.currentTime, 0.015);
+        }
+      }
+
+      els.masterVolSlider.addEventListener('input', (e) => updateMasterVolume(e.target.value));
+      updateMasterVolume(40);
+
+      function updatePan(val) {
+        const v = Math.max(-100, Math.min(100, Number(val)));
+        engine.panValue = v / 100;
+        els.panSlider.value = v;
+        if (v === 0) els.panReadout.textContent = 'Center';
+        else if (v < 0) els.panReadout.textContent = `${Math.abs(v)}% L`;
+        else els.panReadout.textContent = `${v}% R`;
+
+        if (engine.ctx && engine.masterPanner) {
+          engine.masterPanner.pan.setTargetAtTime(engine.panValue, engine.ctx.currentTime, 0.015);
+        }
+      }
+
+      els.panSlider.addEventListener('input', (e) => updatePan(e.target.value));
+      els.btnPanCenter.addEventListener('click', () => updatePan(0));
+
+      els.btnStopAll.addEventListener('click', stopAllAudio);
+
+      // Keyboard shortcut: Space or Escape to stop all audio
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        if (e.code === 'Space' || e.code === 'Escape') {
+          e.preventDefault();
+          stopAllAudio();
+        }
+      });
+
+      /* ==========================================================================
+         3. STEREO CHANNEL, PING-PONG & PHASE CHECKER
+         ========================================================================== */
+      // Play a clean one-shot channel test routed strictly to Left (-1), Right (+1), or Both (0)
+      function playChannelBurst(channelPan, label) {
+        const ctx = ensureAudio();
+        const now = ctx.currentTime;
+
+        const panner = ctx.createStereoPanner();
+        panner.pan.setValueAtTime(channelPan, now);
+        panner.connect(engine.masterGain); // Bypass user pan slider for strict L/R isolation
+
+        if (uiState.channelSource === 'voice' && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const phrase = channelPan < 0 ? 'Left Speaker' : channelPan > 0 ? 'Right Speaker' : 'Both Speakers';
+          const utter = new SpeechSynthesisUtterance(phrase);
+          utter.rate = 1.05;
+          window.speechSynthesis.speak(utter);
+        }
+
+        // Always play a gentle musical chime or 440Hz sine on the exact channel
+        // (acts as primary audio for Chime/Sine, and stereo-isolated cue for Voice)
+        const notes = uiState.channelSource === 'sine'
+          ? [440]
+          : (channelPan < 0 ? [329.63, 440, 554.37] : channelPan > 0 ? [392.00, 493.88, 659.25] : [261.63, 329.63, 392.00, 523.25]);
+
+        const noteDur = uiState.channelSource === 'sine' ? 0.65 : 0.22;
+        const oscs = [];
+
+        notes.forEach((freq, idx) => {
+          const start = now + idx * 0.13;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, start);
+
+          const peak = uiState.channelSource === 'voice' ? 0.22 : 0.45;
+          g.gain.setValueAtTime(0.0001, start);
+          g.gain.linearRampToValueAtTime(peak, start + RAMP_SEC);
+          g.gain.exponentialRampToValueAtTime(0.0001, start + noteDur);
+
+          osc.connect(g);
+          g.connect(panner);
+          osc.start(start);
+          osc.stop(start + noteDur + 0.03);
+          oscs.push({ osc, g });
+        });
+
+        els.activeTestBadge.textContent = label;
+        return () => {
+          const t = ctx.currentTime;
+          oscs.forEach(({ osc, g }) => {
+            try {
+              g.gain.cancelScheduledValues(t);
+              g.gain.setTargetAtTime(0.0001, t, 0.01);
+              osc.stop(t + 0.04);
+            } catch (_) {}
+          });
+        };
+      }
+
+      function triggerSingleChannel(pan, btnEl, label) {
+        stopAllAudio();
+        btnEl.classList.add('active');
+        engine.activeMode = 'channel';
+        engine.stopCurrentFn = playChannelBurst(pan, label);
+        setTimeout(() => {
+          if (engine.activeMode === 'channel') {
+            btnEl.classList.remove('active');
+            els.activeTestBadge.textContent = 'IDLE';
+            engine.activeMode = null;
+          }
+        }, 850);
+      }
+
+      els.btnTestLeft.addEventListener('click', () => triggerSingleChannel(-1, els.btnTestLeft, 'LEFT CH'));
+      els.svgSpeakerLeft.addEventListener('click', () => triggerSingleChannel(-1, els.btnTestLeft, 'LEFT CH'));
+      els.btnTestRight.addEventListener('click', () => triggerSingleChannel(1, els.btnTestRight, 'RIGHT CH'));
+      els.svgSpeakerRight.addEventListener('click', () => triggerSingleChannel(1, els.btnTestRight, 'RIGHT CH'));
+      els.btnTestBoth.addEventListener('click', () => triggerSingleChannel(0, els.btnTestBoth, 'STEREO L+R'));
+
+      // Auto Ping-Pong (L <-> R)
+      els.btnPingPong.addEventListener('click', () => {
+        if (engine.activeMode === 'pingpong') {
+          stopAllAudio();
+          return;
+        }
+        stopAllAudio();
+        ensureAudio();
+        engine.activeMode = 'pingpong';
+        els.btnPingPong.classList.add('active');
+        els.btnPingPong.textContent = '■ Stop Ping-Pong';
+
+        let side = -1;
+        const step = () => {
+          engine.stopCurrentFn = playChannelBurst(side, side < 0 ? 'PING: LEFT' : 'PONG: RIGHT');
+          side *= -1;
+        };
+        step();
+        uiState.pingPongTimerId = setInterval(step, 950);
+      });
+
+      // Phase Check (In-Phase 0° vs Out-of-Phase 180° inverted right channel)
+      function startPhaseTest(inverted) {
+        const modeKey = inverted ? 'phaseOut' : 'phaseIn';
+        if (engine.activeMode === modeKey) {
+          stopAllAudio();
+          return;
+        }
+        stopAllAudio();
+        const ctx = ensureAudio();
+        const now = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(180, now);
+
+        const voiceGain = ctx.createGain();
+        voiceGain.gain.setValueAtTime(0.0001, now);
+        voiceGain.gain.linearRampToValueAtTime(0.45, now + RAMP_SEC);
+
+        const leftGain = ctx.createGain();
+        leftGain.gain.setValueAtTime(1, now);
+
+        const rightGain = ctx.createGain();
+        rightGain.gain.setValueAtTime(inverted ? -1 : 1, now);
+
+        const merger = ctx.createChannelMerger(2);
+        osc.connect(voiceGain);
+        voiceGain.connect(leftGain);
+        voiceGain.connect(rightGain);
+        leftGain.connect(merger, 0, 0);
+        rightGain.connect(merger, 0, 1);
+        merger.connect(engine.masterGain);
+
+        osc.start(now);
+
+        engine.activeMode = modeKey;
+        if (inverted) {
+          els.btnPhaseOut.classList.add('active-amber');
+          els.activeTestBadge.textContent = 'PHASE 180°';
+        } else {
+          els.btnPhaseIn.classList.add('active-emerald');
+          els.activeTestBadge.textContent = 'PHASE 0°';
+        }
+
+        engine.stopCurrentFn = () => {
+          const t = ctx.currentTime;
+          voiceGain.gain.cancelScheduledValues(t);
+          voiceGain.gain.setValueAtTime(voiceGain.gain.value, t);
+          voiceGain.gain.linearRampToValueAtTime(0.0001, t + RAMP_SEC);
+          osc.stop(t + RAMP_SEC + 0.02);
+        };
+      }
+
+      els.btnPhaseIn.addEventListener('click', () => startPhaseTest(false));
+      els.btnPhaseOut.addEventListener('click', () => startPhaseTest(true));
+
+      // Sound Source Selector
+      els.sourceSelector.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
+        uiState.channelSource = btn.dataset.source;
+        els.sourceSelector.querySelectorAll('.pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+
+      /* ==========================================================================
+         4. PRECISION FREQUENCY & TONE GENERATOR (20 Hz - 20,000 Hz)
+         ========================================================================== */
+      let activeToneOsc = null;
+
+      function freqToLogSlider(hz) {
+        const minLog = Math.log(MIN_FREQ);
+        const maxLog = Math.log(MAX_FREQ);
+        return Math.round(((Math.log(hz) - minLog) / (maxLog - minLog)) * 1000);
+      }
+
+      function logSliderToFreq(val) {
+        const minLog = Math.log(MIN_FREQ);
+        const maxLog = Math.log(MAX_FREQ);
+        return Math.round(Math.exp(minLog + (val / 1000) * (maxLog - minLog)));
+      }
+
+      function setFrequency(hz) {
+        const clamped = Math.max(MIN_FREQ, Math.min(MAX_FREQ, Math.round(Number(hz) || 440)));
+        uiState.frequency = clamped;
+        els.freqNumberInput.value = clamped;
+        els.freqLogSlider.value = freqToLogSlider(clamped);
+
+        // Highlight matching preset pill
+        els.presetGroup.querySelectorAll('.pill-btn').forEach((b) => {
+          b.classList.toggle('active', Number(b.dataset.hz) === clamped);
+        });
+
+        if (activeToneOsc && engine.ctx) {
+          activeToneOsc.frequency.setTargetAtTime(clamped, engine.ctx.currentTime, 0.015);
+          els.activeTestBadge.textContent = `${clamped} Hz`;
+        }
+      }
+
+      els.freqLogSlider.addEventListener('input', (e) => setFrequency(logSliderToFreq(e.target.value)));
+      els.freqNumberInput.addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        if (val >= MIN_FREQ && val <= MAX_FREQ) setFrequency(val);
+      });
+      els.freqNumberInput.addEventListener('blur', (e) => setFrequency(e.target.value));
+
+      document.querySelectorAll('.freq-nudge').forEach((btn) => {
+        btn.addEventListener('click', () => setFrequency(uiState.frequency + Number(btn.dataset.delta)));
+      });
+
+      els.presetGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
+        setFrequency(Number(btn.dataset.hz));
+      });
+
+      els.waveSelector.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
+        uiState.waveform = btn.dataset.wave;
+        els.waveSelector.querySelectorAll('.pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        if (activeToneOsc) {
+          activeToneOsc.type = uiState.waveform;
+        }
+      });
+
+      els.btnToneToggle.addEventListener('click', () => {
+        if (engine.activeMode === 'tone') {
+          stopAllAudio();
+          return;
+        }
+        stopAllAudio();
+        const ctx = ensureAudio();
+        const now = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = uiState.waveform;
+        osc.frequency.setValueAtTime(uiState.frequency, now);
+
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.45, now + RAMP_SEC);
+
+        osc.connect(g);
+        g.connect(engine.masterPanner);
+        osc.start(now);
+
+        activeToneOsc = osc;
+        engine.activeMode = 'tone';
+        els.btnToneToggle.classList.add('active');
+        els.btnToneToggle.textContent = '■ Stop Tone';
+        els.activeTestBadge.textContent = `${uiState.frequency} Hz`;
+
+        engine.stopCurrentFn = () => {
+          const t = ctx.currentTime;
+          g.gain.cancelScheduledValues(t);
+          g.gain.setValueAtTime(g.gain.value, t);
+          g.gain.linearRampToValueAtTime(0.0001, t + RAMP_SEC);
+          osc.stop(t + RAMP_SEC + 0.02);
+          activeToneOsc = null;
+        };
+      });
+
+      // Automated Logarithmic Frequency Sweep (20 Hz -> 20,000 Hz)
+      els.sweepDurGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
+        uiState.sweepDuration = Number(btn.dataset.dur);
+        els.sweepDurGroup.querySelectorAll('.pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+
+      els.btnSweepToggle.addEventListener('click', () => {
+        if (engine.activeMode === 'sweep') {
+          stopAllAudio();
+          return;
+        }
+        stopAllAudio();
+        const ctx = ensureAudio();
+        const now = ctx.currentTime;
+        const dur = uiState.sweepDuration;
+
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(MIN_FREQ, now);
+        osc.frequency.exponentialRampToValueAtTime(MAX_FREQ, now + dur);
+
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.42, now + RAMP_SEC);
+        g.gain.setValueAtTime(0.42, now + dur - RAMP_SEC);
+        g.gain.linearRampToValueAtTime(0.0001, now + dur);
+
+        osc.connect(g);
+        g.connect(engine.masterPanner);
+        osc.start(now);
+        osc.stop(now + dur + 0.03);
+
+        engine.activeMode = 'sweep';
+        uiState.sweepActive = true;
+        uiState.sweepStartTime = performance.now();
+        els.btnSweepToggle.classList.add('active-emerald');
+        els.btnSweepToggle.textContent = '■ Stop Sweep';
+        els.activeTestBadge.textContent = 'SWEEP';
+
+        osc.onended = () => {
+          if (engine.activeMode === 'sweep') {
+            stopAllAudio();
+          }
+        };
+
+        engine.stopCurrentFn = () => {
+          const t = ctx.currentTime;
+          g.gain.cancelScheduledValues(t);
+          g.gain.setValueAtTime(g.gain.value, t);
+          g.gain.linearRampToValueAtTime(0.0001, t + RAMP_SEC);
+          osc.stop(t + RAMP_SEC + 0.02);
+        };
+      });
+
+      /* ==========================================================================
+         5. BASS, NOISE & HARDWARE STRESS TESTS
+         ========================================================================== */
+      // Deep Bass / Woofer Rattle Test (pulsing 45Hz-75Hz)
+      els.btnBassTest.addEventListener('click', () => {
+        if (engine.activeMode === 'bass') {
+          stopAllAudio();
+          return;
+        }
+        stopAllAudio();
+        const ctx = ensureAudio();
+        const now = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(60, now);
+
+        // Slow LFO modulating pitch between 45 Hz and 75 Hz
+        const pitchLfo = ctx.createOscillator();
+        const pitchLfoGain = ctx.createGain();
+        pitchLfo.frequency.setValueAtTime(0.4, now);
+        pitchLfoGain.gain.setValueAtTime(15, now);
+        pitchLfo.connect(pitchLfoGain);
+        pitchLfoGain.connect(osc.frequency);
+
+        // Rhythmic pulse LFO on amplitude
+        const ampNode = ctx.createGain();
+        ampNode.gain.setValueAtTime(0.35, now);
+        const ampLfo = ctx.createOscillator();
+        const ampLfoGain = ctx.createGain();
+        ampLfo.frequency.setValueAtTime(2.2, now);
+        ampLfoGain.gain.setValueAtTime(0.25, now);
+        ampLfo.connect(ampLfoGain);
+        ampLfoGain.connect(ampNode.gain);
+
+        const voiceGain = ctx.createGain();
+        voiceGain.gain.setValueAtTime(0.0001, now);
+        voiceGain.gain.linearRampToValueAtTime(0.85, now + RAMP_SEC);
+
+        osc.connect(ampNode);
+        ampNode.connect(voiceGain);
+        voiceGain.connect(engine.masterPanner);
+
+        osc.start(now);
+        pitchLfo.start(now);
+        ampLfo.start(now);
+
+        engine.activeMode = 'bass';
+        els.btnBassTest.classList.add('active-amber');
+        els.btnBassTest.textContent = '■ Stop Bass Pulse';
+        els.activeTestBadge.textContent = 'BASS 45-75Hz';
+
+        engine.stopCurrentFn = () => {
+          const t = ctx.currentTime;
+          voiceGain.gain.cancelScheduledValues(t);
+          voiceGain.gain.setValueAtTime(voiceGain.gain.value, t);
+          voiceGain.gain.linearRampToValueAtTime(0.0001, t + RAMP_SEC);
+          osc.stop(t + RAMP_SEC + 0.02);
+          pitchLfo.stop(t + RAMP_SEC + 0.02);
+          ampLfo.stop(t + RAMP_SEC + 0.02);
+        };
+      });
+
+      // Speaker Cleaner / Water Eject (pulsing 165 Hz with 15s countdown)
+      els.btnCleaner.addEventListener('click', () => {
+        if (engine.activeMode === 'cleaner') {
+          stopAllAudio();
+          return;
+        }
+        stopAllAudio();
+        const ctx = ensureAudio();
+        const now = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(165, now);
+
+        const pulseGain = ctx.createGain();
+        pulseGain.gain.setValueAtTime(0.45, now);
+
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.setValueAtTime(4.5, now);
+        lfoGain.gain.setValueAtTime(0.32, now);
+        lfo.connect(lfoGain);
+        lfoGain.connect(pulseGain.gain);
+
+        const voiceGain = ctx.createGain();
+        voiceGain.gain.setValueAtTime(0.0001, now);
+        voiceGain.gain.linearRampToValueAtTime(0.85, now + RAMP_SEC);
+
+        osc.connect(pulseGain);
+        pulseGain.connect(voiceGain);
+        voiceGain.connect(engine.masterPanner);
+
+        osc.start(now);
+        lfo.start(now);
+
+        engine.activeMode = 'cleaner';
+        uiState.cleanerRemaining = 15;
+        els.btnCleaner.classList.add('active');
+        els.btnCleaner.textContent = `💧 Cleaning... (${uiState.cleanerRemaining}s)`;
+        els.activeTestBadge.textContent = 'CLEAN 165Hz';
+
+        uiState.cleanerTimerId = setInterval(() => {
+          uiState.cleanerRemaining--;
+          if (uiState.cleanerRemaining <= 0) {
+            stopAllAudio();
+          } else {
+            els.btnCleaner.textContent = `💧 Cleaning... (${uiState.cleanerRemaining}s)`;
+          }
+        }, 1000);
+
+        engine.stopCurrentFn = () => {
+          const t = ctx.currentTime;
+          voiceGain.gain.cancelScheduledValues(t);
+          voiceGain.gain.setValueAtTime(voiceGain.gain.value, t);
+          voiceGain.gain.linearRampToValueAtTime(0.0001, t + RAMP_SEC);
+          osc.stop(t + RAMP_SEC + 0.02);
+          lfo.stop(t + RAMP_SEC + 0.02);
+        };
+      });
+
+      // Noise Generators (White, Pink, Brown)
+      function toggleNoise(type, btnEl) {
+        if (engine.activeMode === type) {
+          stopAllAudio();
+          return;
+        }
+        stopAllAudio();
+        const ctx = ensureAudio();
+        const now = ctx.currentTime;
+
+        const src = ctx.createBufferSource();
+        src.buffer = engine.noiseBuffers[type];
+        src.loop = true;
+
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.55, now + RAMP_SEC);
+
+        src.connect(g);
+        g.connect(engine.masterPanner);
+        src.start(now);
+
+        engine.activeMode = type;
+        btnEl.classList.add('active');
+        els.activeTestBadge.textContent = `${type.toUpperCase()} NOISE`;
+
+        engine.stopCurrentFn = () => {
+          const t = ctx.currentTime;
+          g.gain.cancelScheduledValues(t);
+          g.gain.setValueAtTime(g.gain.value, t);
+          g.gain.linearRampToValueAtTime(0.0001, t + RAMP_SEC);
+          src.stop(t + RAMP_SEC + 0.02);
+        };
+      }
+
+      els.btnNoiseWhite.addEventListener('click', () => toggleNoise('white', els.btnNoiseWhite));
+      els.btnNoisePink.addEventListener('click', () => toggleNoise('pink', els.btnNoisePink));
+      els.btnNoiseBrown.addEventListener('click', () => toggleNoise('brown', els.btnNoiseBrown));
+
+      /* ==========================================================================
+         6. REAL-TIME HiDPI VISUALIZER, VU METERS & SPEAKER ANIMATION
+         ========================================================================== */
+      const canvasCtx = els.canvas.getContext('2d', { alpha: false });
+      let cWidth = 500;
+      let cHeight = 220;
+      let peakL = 0;
+      let peakR = 0;
+
+      function resizeCanvas() {
+        const rect = els.canvasBox.getBoundingClientRect();
+        cWidth = Math.max(100, rect.width);
+        cHeight = Math.max(100, rect.height);
+        const dpr = window.devicePixelRatio || 1;
+        els.canvas.width = Math.round(cWidth * dpr);
+        els.canvas.height = Math.round(cHeight * dpr);
+        canvasCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(resizeCanvas).observe(els.canvasBox);
+      } else {
+        window.addEventListener('resize', resizeCanvas);
+      }
+      resizeCanvas();
+
+      els.vizModeGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pill-btn');
+        if (!btn) return;
+        uiState.vizMode = btn.dataset.viz;
+        els.vizModeGroup.querySelectorAll('.pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+
+      const freqData = new Uint8Array(1024);
+      const timeData = new Uint8Array(2048);
+      const leftTimeData = new Uint8Array(512);
+      const rightTimeData = new Uint8Array(512);
+
+      function getRmsLevel(analyser, buf) {
+        if (!analyser) return 0;
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) {
+          const v = (buf[i] - 128) / 128;
+          sum += v * v;
+        }
+        return Math.min(1, Math.sqrt(sum / buf.length) * 2.4);
+      }
+
+      function renderLoop(now) {
+        // 1. Update Sweep Telemetry if active
+        if (uiState.sweepActive) {
+          const elapsedSec = (now - uiState.sweepStartTime) / 1000;
+          const progress = Math.min(1, elapsedSec / uiState.sweepDuration);
+          const currentHz = Math.round(MIN_FREQ * Math.pow(MAX_FREQ / MIN_FREQ, progress));
+          els.sweepProgressFill.style.width = `${(progress * 100).toFixed(1)}%`;
+          els.sweepLiveHz.textContent = `${currentHz.toLocaleString()} Hz`;
+        }
+
+        // 2. Compute L/R VU levels & animate SVG speakers
+        const rmsL = getRmsLevel(engine.leftAnalyser, leftTimeData);
+        const rmsR = getRmsLevel(engine.rightAnalyser, rightTimeData);
+
+        const pctL = Math.round(rmsL * 100);
+        const pctR = Math.round(rmsR * 100);
+        els.vuFillL.style.height = `${pctL}%`;
+        els.vuFillR.style.height = `${pctR}%`;
+
+        peakL = Math.max(pctL, peakL - 0.8);
+        peakR = Math.max(pctR, peakR - 0.8);
+        els.vuPeakL.style.bottom = `${Math.min(98, peakL)}%`;
+        els.vuPeakL.style.opacity = peakL > 2 ? '1' : '0';
+        els.vuPeakR.style.bottom = `${Math.min(98, peakR)}%`;
+        els.vuPeakR.style.opacity = peakR > 2 ? '1' : '0';
+
+        // Animate SVG speaker woofer cones & soundwave rings
+        const scaleL = 1 + rmsL * 0.14;
+        const scaleR = 1 + rmsR * 0.14;
+        els.wooferL.style.transform = `scale(${scaleL.toFixed(3)})`;
+        els.wooferR.style.transform = `scale(${scaleR.toFixed(3)})`;
+        els.waveL1.setAttribute('opacity', Math.min(0.85, rmsL * 1.4).toFixed(2));
+        els.waveL2.setAttribute('opacity', Math.min(0.55, rmsL * 0.9).toFixed(2));
+        els.waveR1.setAttribute('opacity', Math.min(0.85, rmsR * 1.4).toFixed(2));
+        els.waveR2.setAttribute('opacity', Math.min(0.55, rmsR * 0.9).toFixed(2));
+
+        // 3. Draw Canvas Visualizer
+        canvasCtx.fillStyle = '#070b13';
+        canvasCtx.fillRect(0, 0, cWidth, cHeight);
+
+        // Subtle studio grid
+        canvasCtx.strokeStyle = 'rgba(31, 43, 66, 0.5)';
+        canvasCtx.lineWidth = 1;
+        canvasCtx.beginPath();
+        for (let y = 44; y < cHeight; y += 44) {
+          canvasCtx.moveTo(0, y + 0.5);
+          canvasCtx.lineTo(cWidth, y + 0.5);
+        }
+        canvasCtx.stroke();
+
+        const hasAudio = !!engine.combinedAnalyser;
+
+        // Spectrum Bars
+        if (uiState.vizMode === 'spectrum' || uiState.vizMode === 'combined') {
+          if (hasAudio) engine.combinedAnalyser.getByteFrequencyData(freqData);
+          const barCount = 56;
+          const barW = cWidth / barCount;
+          for (let i = 0; i < barCount; i++) {
+            // Logarithmic bin mapping for natural musical spectrum
+            const binIdx = Math.min(freqData.length - 1, Math.floor(Math.pow(i / barCount, 2.0) * 520));
+            const val = hasAudio ? freqData[binIdx] / 255 : 0;
+            const h = val * (cHeight - 18);
+            const x = i * barW + 1;
+            const grad = canvasCtx.createLinearGradient(0, cHeight, 0, cHeight - h);
+            grad.addColorStop(0, 'rgba(6, 182, 212, 0.25)');
+            grad.addColorStop(0.7, 'rgba(6, 182, 212, 0.85)');
+            grad.addColorStop(1, '#34d399');
+            canvasCtx.fillStyle = grad;
+            canvasCtx.fillRect(x, cHeight - h, Math.max(2, barW - 2.5), h);
+          }
+        }
+
+        // Oscilloscope Waveform
+        if (uiState.vizMode === 'oscilloscope' || uiState.vizMode === 'combined') {
+          if (hasAudio) engine.combinedAnalyser.getByteTimeDomainData(timeData);
+          canvasCtx.lineWidth = 2;
+          canvasCtx.strokeStyle = uiState.vizMode === 'combined' ? '#38bdf8' : '#10b981';
+          canvasCtx.beginPath();
+          const sliceW = cWidth / 512;
+          for (let i = 0; i < 512; i++) {
+            const v = hasAudio ? (timeData[i * 2] - 128) / 128 : 0;
+            const y = cHeight / 2 + v * (cHeight * 0.42);
+            const x = i * sliceW;
+            if (i === 0) canvasCtx.moveTo(x, y);
+            else canvasCtx.lineTo(x, y);
+          }
+          canvasCtx.stroke();
+        }
+
+        requestAnimationFrame(renderLoop);
+      }
+
+      requestAnimationFrame(renderLoop);
+
+      /* ==========================================================================
+         7. INTERACTIVE DIAGNOSTIC CHECKLIST
+         ========================================================================== */
+      const STATUS_CYCLE = { untested: 'pass', pass: 'fail', fail: 'untested' };
+      const STATUS_LABELS = { untested: 'Untested', pass: '✓ Pass', fail: '✕ Fail' };
+
+      function updateHealthScore() {
+        const items = els.checklistGrid.querySelectorAll('.check-item');
+        let passed = 0;
+        items.forEach((el) => {
+          if (el.dataset.status === 'pass') passed++;
+        });
+        els.healthScoreText.textContent = `${passed} / ${items.length} Passed`;
+      }
+
+      els.checklistGrid.addEventListener('click', (e) => {
+        const item = e.target.closest('.check-item');
+        if (!item) return;
+        const next = STATUS_CYCLE[item.dataset.status] || 'pass';
+        item.dataset.status = next;
+        item.querySelector('.check-status').textContent = STATUS_LABELS[next];
+        updateHealthScore();
+      });
+
+      els.btnResetChecklist.addEventListener('click', () => {
+        els.checklistGrid.querySelectorAll('.check-item').forEach((item) => {
+          item.dataset.status = 'untested';
+          item.querySelector('.check-status').textContent = STATUS_LABELS.untested;
+        });
+        updateHealthScore();
+      });
+    })();
+  </script>
+</body>
+</html>
